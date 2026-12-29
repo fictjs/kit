@@ -50,31 +50,24 @@ export function generateEntryServerCode(options: { hooksModuleId?: string } = {}
 
   return `
 import { renderToString } from '@fictjs/ssr'
-import { jsx } from '@fictjs/runtime/jsx-runtime'
 
-import { FileRoutes } from '@fictjs/kit/router'
+import { createServerRouter } from '@fictjs/kit/router'
 import routes from 'virtual:fict-kit/routes.server'
 ${hooksCode}
 
 export { routes }
 
-export function render(input) {
+export async function render(input) {
   const url = typeof input.url === 'string'
     ? input.url
     : input.url.pathname + input.url.search + input.url.hash
 
-  return renderToString(
-    () => jsx(FileRoutes, {
-      routes,
-      url,
-      initialData: input.routeData,
-    }),
-    {
-      includeSnapshot: true,
-      includeContainer: true,
-      containerId: 'app',
-    },
-  )
+  const view = await createServerRouter(routes, input.matches, input.routeData, url)
+  return renderToString(view, {
+    includeSnapshot: true,
+    includeContainer: false,
+    containerId: 'app',
+  })
 }
 `
 }

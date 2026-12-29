@@ -77,12 +77,14 @@ describe('contracts', () => {
       const home = await fetch(`${baseUrl}/`)
       expect(home.status).toBe(200)
       const homeHtml = await home.text()
+      expect(homeHtml).toContain('<p>Contract fixture home</p>')
       expect(homeHtml).toContain('id="__FICT_SNAPSHOT__"')
       expect(homeHtml).toContain('"pathname":"/"')
 
       const about = await fetch(`${baseUrl}/about`)
       expect(about.status).toBe(200)
       const aboutHtml = await about.text()
+      expect(aboutHtml).toContain('<p>Static contract route</p>')
       expect(aboutHtml).toContain('"pathname":"/about"')
 
       const data = await fetch(`${baseUrl}/_fict/data/index?url=%2F`)
@@ -113,6 +115,7 @@ describe('contracts', () => {
       const aboutFile = path.join(staticDir, 'about', 'index.html')
       await expect(fs.stat(aboutFile)).resolves.toBeDefined()
       const aboutHtml = await fs.readFile(aboutFile, 'utf8')
+      expect(aboutHtml).toContain('<p>Static contract route</p>')
       expect(aboutHtml).toContain('"pathname":"/about"')
 
       const dynamicFile = path.join(staticDir, 'users', ':id', 'index.html')

@@ -79,27 +79,22 @@
     "picocolors": "^1.1.1"
   },
   "peerDependencies": {
-    "@fictjs/devtools": ">=0.3.0",
-    "@fictjs/router": ">=0.10.0",
-    "@fictjs/runtime": ">=0.10.0",
-    "@fictjs/ssr": ">=0.10.0",
-    "@fictjs/vite-plugin": ">=0.10.0",
-    "fict": ">=0.8.0",
+    "@fictjs/router": "^0.40.0",
+    "@fictjs/runtime": "^0.40.0",
+    "@fictjs/ssr": "^0.40.0",
+    "@fictjs/vite-plugin": "^0.40.0",
+    "fict": "^0.40.0",
     "vite": "^7.0.0"
   },
-  "peerDependenciesMeta": {
-    "@fictjs/devtools": {
-      "optional": true
-    }
-  },
   "devDependencies": {
-    "@fictjs/router": "^0.10.0",
-    "@fictjs/runtime": "^0.10.0",
-    "@fictjs/ssr": "^0.10.0",
-    "@fictjs/vite-plugin": "^0.10.0",
+    "@fictjs/router": "^0.40.0",
+    "@fictjs/runtime": "^0.40.0",
+    "@fictjs/ssr": "^0.40.0",
+    "@fictjs/vite-plugin": "^0.40.0",
     "@types/babel__core": "^7.20.5",
     "@types/babel__traverse": "^7.28.0",
     "@types/node": "^25.2.3",
+    "fict": "^0.40.0",
     "tsup": "^8.5.1",
     "vite": "^7.3.1"
   },

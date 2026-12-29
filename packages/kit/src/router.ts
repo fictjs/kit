@@ -6,8 +6,9 @@ import {
   type Location,
   type RouteComponentProps,
   type RouteDefinition,
+  type RouteMatch,
 } from '@fictjs/router'
-import type { Component, FictNode } from '@fictjs/runtime'
+import { createContext, useContext, type Component, type FictNode } from '@fictjs/runtime'
 import { jsx } from '@fictjs/runtime/jsx-runtime'
 
 export interface RouteMeta {
@@ -105,8 +106,40 @@ export function FileRoutes(props: FileRoutesProps): FictNode {
   return jsx(router.Router, {})
 }
 
+const ServerRouteData = createContext<{ data: unknown } | undefined>(undefined)
+
+// Server renders are synchronous. Resolve only the matched components before
+// opening an SSR session and reuse the exact data loaded for this request.
+export async function createServerRouter(
+  routes: FileRouteEntry[],
+  matches: RouteMatch[],
+  routeData: Map<string, unknown>,
+  url: string,
+): Promise<() => FictNode> {
+  const match = matches.at(-1)
+  const route = routes.find(entry => entry.id === match?.route.key)
+  if (!route || !match) throw new Error(`[fict-kit] No matching route for ${url}`)
+
+  const Component = (await route.module()).default ?? MissingRouteComponent
+  const data = routeData.get(route.id)
+  const history = createStaticHistory(url)
+  const { Router } = createRouter([{ key: route.id, path: route.path }], { history })
+
+  // The generic route outlet owns an async preload and reactive children that
+  // cannot be serialized in a Preview snapshot. Kit has flat file routes.
+  const Page = () =>
+    jsx(ServerRouteData.Provider, {
+      value: { data },
+      children: jsx(Component, { params: match.params, location: history.location, data }),
+    })
+
+  return () => jsx(Router, { children: jsx(Page, {}) })
+}
+
 export function useRouteData<T = unknown>(): () => T | undefined {
-  return useRouterRouteData<T>()
+  const server = useContext(ServerRouteData)
+  const current = useRouterRouteData<T>()
+  return server ? () => server.data as T | undefined : current
 }
 
 interface FetchRouteDataOptions {

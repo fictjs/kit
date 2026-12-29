@@ -2,7 +2,7 @@ import {
   installResumableLoader,
   type PrefetchStrategy,
   type ResumableLoaderOptions,
-} from '@fictjs/runtime/loader'
+} from '@fictjs/runtime/experimental/loader'
 
 export interface ClientRuntimeOptions {
   document?: Document

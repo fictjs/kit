@@ -72,6 +72,9 @@ describe('cli e2e', () => {
       const homeResponse = await fetch(`${baseUrl}/`)
       expect(homeResponse.status).toBe(200)
       const homeHtml = await homeResponse.text()
+      expect(homeHtml.match(/id="app"/g)).toHaveLength(1)
+      expect(homeHtml.replace(/<!--.*?-->/g, '')).toContain('<h1>Fict Kit</h1>')
+      expect(homeHtml).toContain('href="/about"')
       expect(homeHtml).toContain('id="__FICT_SNAPSHOT__"')
       expect(homeHtml).toContain('"pathname":"/"')
 
@@ -80,6 +83,11 @@ describe('cli e2e', () => {
       const aboutHtml = await aboutResponse.text()
       expect(aboutHtml).toContain('"pathname":"/about"')
 
+      expect(aboutHtml).toContain('<h1>About</h1>')
+
+      const user = await fetch(`${baseUrl}/users/42`)
+      expect(user.status).toBe(200)
+      expect((await user.text()).replace(/<!--.*?-->/g, '')).toContain('<h1>User 42</h1>')
       expect(logs).toContain('Node server running')
     },
     180_000,
@@ -132,6 +140,7 @@ describe('cli e2e', () => {
       expect(aboutResponse.status).toBe(200)
       const aboutHtml = await aboutResponse.text()
       expect(aboutHtml).toContain('"pathname":"/about"')
+      expect(aboutHtml).toContain('<h1>About</h1>')
       expect(logs).not.toContain('Node server running')
     },
     180_000,
