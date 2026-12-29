@@ -73,6 +73,8 @@ describe('adapter-static', () => {
 
     const aboutHtml = await fs.readFile(path.join(staticDir, 'about/index.html'), 'utf8')
     expect(aboutHtml).toContain('<main>/about</main>')
+    const fallback = await fs.readFile(path.join(staticDir, '404.html'), 'utf8')
+    expect(fallback).not.toContain('<main>/</main>')
 
     const metadata = JSON.parse(
       await fs.readFile(path.join(staticDir, '.fict-adapter-static.json'), 'utf8'),

@@ -10,6 +10,8 @@ import {
   type ServerRouteEntry,
 } from '@fictjs/kit/server'
 
+import { metadataFile, outputFile, stageOutput } from './output'
+
 export interface AdapterStaticOptions {
   outDir?: string
   fallback?: string
@@ -21,36 +23,35 @@ export function adapterStatic(options: AdapterStaticOptions = {}): Adapter {
   return {
     name: '@fictjs/adapter-static',
     async adapt(context) {
-      const targetDir = resolveTargetDir(context, options.outDir)
+      const output = path.resolve(resolveTargetDir(context, options.outDir))
+      await stageOutput(context, output, async targetDir => {
+        await copyDirectory(context.clientDir, targetDir)
 
-      await fs.rm(targetDir, { recursive: true, force: true })
-      await copyDirectory(context.clientDir, targetDir)
+        const prerenderedPaths =
+          options.prerender === false
+            ? []
+            : await prerenderStaticPages(context, targetDir, options.serverEntry)
 
-      const prerenderedPaths =
-        options.prerender === false
-          ? []
-          : await prerenderStaticPages(context, targetDir, options.serverEntry)
+        const fallbackTarget = options.fallback ?? '404.html'
+        const indexHtml = path.join(context.clientDir, 'index.html')
+        const fallbackHtml = outputFile(targetDir, fallbackTarget)
 
-      const fallbackTarget = options.fallback ?? '404.html'
-      const indexHtml = path.join(targetDir, 'index.html')
-      const fallbackHtml = path.join(targetDir, fallbackTarget)
+        if ((await pathExists(indexHtml)) && !(await pathExists(fallbackHtml))) {
+          await fs.mkdir(path.dirname(fallbackHtml), { recursive: true })
+          await fs.copyFile(indexHtml, fallbackHtml)
+        }
 
-      if (await pathExists(indexHtml) && !(await pathExists(fallbackHtml))) {
-        await fs.mkdir(path.dirname(fallbackHtml), { recursive: true })
-        await fs.copyFile(indexHtml, fallbackHtml)
-      }
+        const metadata = {
+          adapter: '@fictjs/adapter-static',
+          generatedAt: new Date().toISOString(),
+          prerenderedPaths,
+        }
 
-      const metadata = {
-        adapter: '@fictjs/adapter-static',
-        generatedAt: new Date().toISOString(),
-        sourceClientDir: context.clientDir,
-        prerenderedPaths,
-      }
-
-      await fs.writeFile(
-        path.join(targetDir, '.fict-adapter-static.json'),
-        `${JSON.stringify(metadata, null, 2)}\n`,
-      )
+        await fs.writeFile(
+          path.join(targetDir, metadataFile),
+          `${JSON.stringify(metadata, null, 2)}\n`,
+        )
+      })
     },
   }
 }
@@ -181,7 +182,7 @@ function toStaticHtmlFile(targetDir: string, routePath: string): string {
   }
 
   const normalized = routePath.replace(/^\/+/, '').replace(/\/+$/g, '')
-  return path.join(targetDir, normalized, 'index.html')
+  return outputFile(targetDir, path.join(normalized, 'index.html'))
 }
 
 async function resolveServerEntryCandidates(
