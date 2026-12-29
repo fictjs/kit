@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import path from 'node:path'
 
 import fict from '@fictjs/vite-plugin'
@@ -19,6 +19,7 @@ import {
   generateRoutesModuleCode,
   toViteImportPath,
 } from '../core/routes/virtual-modules'
+import { resolveRequestUrl, toWebRequest, writeWebResponse } from '../node-http'
 import type { RouteModuleExports } from '../router'
 import {
   createRequestHandler,
@@ -100,7 +101,12 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
       }
 
       const rawUrl = req.originalUrl ?? req.url ?? '/'
-      const parsedUrl = new URL(rawUrl, 'http://fict.local')
+      const parsedUrl = resolveRequestUrl(req, rawUrl)
+      if (!parsedUrl) {
+        res.statusCode = 400
+        res.end('Bad Request')
+        return
+      }
 
       if (!shouldHandleKitRequest(req, parsedUrl)) {
         return next()
@@ -300,64 +306,6 @@ function shouldHandleKitRequest(
 
   const accept = req.headers.accept ?? ''
   return accept.includes('text/html') || accept.includes('*/*')
-}
-
-async function toWebRequest(
-  req: IncomingMessage & { originalUrl?: string | undefined },
-  url: URL,
-): Promise<Request> {
-  const method = (req.method ?? 'GET').toUpperCase()
-  const headers = new Headers()
-
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) {
-      headers.set(key, value.join(', '))
-    } else {
-      headers.set(key, value)
-    }
-  }
-
-  if (method === 'GET' || method === 'HEAD') {
-    return new Request(url.href, { method, headers })
-  }
-
-  const body = await readIncomingMessage(req)
-  const arrayBuffer = body.buffer.slice(
-    body.byteOffset,
-    body.byteOffset + body.byteLength,
-  ) as ArrayBuffer
-  return new Request(url.href, {
-    method,
-    headers,
-    body: arrayBuffer,
-  })
-}
-
-async function readIncomingMessage(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = []
-
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk))
-  }
-
-  return Buffer.concat(chunks)
-}
-
-async function writeWebResponse(res: ServerResponse, response: Response): Promise<void> {
-  res.statusCode = response.status
-
-  response.headers.forEach((value, key) => {
-    res.setHeader(key, value)
-  })
-
-  if (!response.body) {
-    res.end()
-    return
-  }
-
-  const body = Buffer.from(await response.arrayBuffer())
-  res.end(body)
 }
 
 function installDevManifestProxy(root: string): void {

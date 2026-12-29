@@ -99,13 +99,14 @@ import path from 'node:path'
 import { createServer } from 'node:http'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { createRequestHandler } from '@fictjs/kit/server'
+import { createRequestHandler, resolveRequestUrl, toWebRequest, writeWebResponse } from '@fictjs/kit/server'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const clientDir = path.resolve(__dirname, ${JSON.stringify(options.clientDirRelative)})
 const templatePath = path.resolve(__dirname, ${JSON.stringify(options.templateRelative)})
 const serverEntryPath = path.resolve(__dirname, ${JSON.stringify(options.serverEntryRelative)})
 
+const template = readFileSync(templatePath, 'utf8')
 const manifestPath = path.join(clientDir, 'fict.manifest.json')
 if (existsSync(manifestPath)) {
   try {
@@ -125,7 +126,7 @@ const hooks = normalizeHooks(serverEntry.hooks)
 const handler = createRequestHandler({
   mode: 'prod',
   routes: serverEntry.routes,
-  getTemplate: () => readFileSync(templatePath, 'utf8'),
+  getTemplate: () => template,
   render: serverEntry.render,
   ssrEnabled: ${JSON.stringify(options.ssrEnabled)},
   hooks,
@@ -133,21 +134,26 @@ const handler = createRequestHandler({
 
 const server = createServer(async (req, res) => {
   try {
-    const requestUrl = new URL(req.url || '/', 'http://fict.local')
-
-    const staticResponse = await tryServeStatic(req, requestUrl)
-    if (staticResponse) {
-      sendResponse(res, staticResponse)
+    const requestUrl = resolveRequestUrl(req, req.url, process.env.ORIGIN)
+    if (!requestUrl) {
+      res.writeHead(400).end('Bad Request')
       return
     }
 
-    const request = await toRequest(req, requestUrl)
+    const staticResponse = await tryServeStatic(req, requestUrl)
+    if (staticResponse) {
+      await writeWebResponse(res, staticResponse)
+      return
+    }
+
+    const request = await toWebRequest(req, requestUrl)
     const response = await handler(request)
-    await sendResponse(res, response)
+    await writeWebResponse(res, response)
   } catch (error) {
     res.statusCode = 500
     res.setHeader('content-type', 'text/plain; charset=utf-8')
-    res.end(String(error))
+    console.error('[fict-kit] Failed to serve request', error)
+    res.end('Internal Server Error')
   }
 })
 
@@ -188,51 +194,6 @@ async function tryServeStatic(req, requestUrl) {
   headers.set('content-type', getContentType(candidate))
 
   return new Response(file, { status: 200, headers })
-}
-
-async function toRequest(req, requestUrl) {
-  const method = (req.method || 'GET').toUpperCase()
-  const headers = new Headers()
-
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) {
-      headers.set(key, value.join(', '))
-    } else {
-      headers.set(key, value)
-    }
-  }
-
-  if (method === 'GET' || method === 'HEAD') {
-    return new Request(requestUrl.href, { method, headers })
-  }
-
-  const chunks = []
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk))
-  }
-  const bodyBuffer = Buffer.concat(chunks)
-  const body = bodyBuffer.buffer.slice(
-    bodyBuffer.byteOffset,
-    bodyBuffer.byteOffset + bodyBuffer.byteLength,
-  )
-
-  return new Request(requestUrl.href, { method, headers, body })
-}
-
-async function sendResponse(res, response) {
-  res.statusCode = response.status
-  response.headers.forEach((value, key) => {
-    res.setHeader(key, value)
-  })
-
-  if (!response.body) {
-    res.end()
-    return
-  }
-
-  const body = Buffer.from(await response.arrayBuffer())
-  res.end(body)
 }
 
 function getContentType(filePath) {

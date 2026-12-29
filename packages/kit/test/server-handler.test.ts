@@ -370,11 +370,45 @@ describe('createRequestHandler', () => {
     )
 
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('http://local/api/session')
     const init = fetchSpy.mock.calls[0]?.[1] as RequestInit
     const headers = new Headers(init.headers)
     expect(headers.get('cookie')).toBe('session=xyz')
     expect(headers.get('authorization')).toBe('Bearer token')
     expect(headers.get('x-request-id')).toBe('abc123')
+  })
+
+  it('resolves relative URLs against the data target and respects omitted credentials', async () => {
+    const fetchSpy = vi.fn(
+      async (_url: RequestInfo | URL, _options?: RequestInit) => new Response('ok'),
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+    const handler = createRequestHandler({
+      mode: 'prod',
+      routes: [
+        {
+          id: 'items/[id]',
+          path: '/items/:id',
+          module: async () => ({
+            load: async event => {
+              await event.fetch('./session', { credentials: 'omit' })
+            },
+          }),
+        },
+      ],
+      getTemplate: () => '',
+      render: () => '',
+    })
+    const res = await handler(
+      new Request('http://local/_fict/data/items%2F%5Bid%5D?url=%2Fitems%2F42', {
+        headers: { cookie: 'session=yes', authorization: 'Bearer token' },
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('http://local/items/session')
+    const headers = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers)
+    expect(headers.has('cookie')).toBe(false)
+    expect(headers.has('authorization')).toBe(false)
   })
 
   it('does not forward auth headers for cross-origin event.fetch', async () => {

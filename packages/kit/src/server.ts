@@ -10,6 +10,8 @@ import {
 
 import type { FileRouteEntry, RouteModuleExports } from './router'
 
+export { resolveRequestUrl, toWebRequest, writeWebResponse } from './node-http'
+
 const DATA_PREFIX = '/_fict/data/'
 const ACTION_PREFIX = '/_fict/action/'
 
@@ -368,6 +370,7 @@ async function handleDataRequest(input: {
     ...input.event,
     params: leaf?.params ?? {},
     url: target,
+    fetch: createEventFetch(input.event.request, target),
     setHeaders(next: HeadersInit) {
       const values = new Headers(next)
       values.forEach((value, key) => headers.set(key, value))
@@ -423,6 +426,7 @@ async function handleActionRequest(input: {
     ...input.event,
     params: leaf?.params ?? {},
     url: target,
+    fetch: createEventFetch(input.event.request, target),
     setHeaders(next: HeadersInit) {
       const values = new Headers(next)
       values.forEach((value, key) => headers.set(key, value))
@@ -518,13 +522,14 @@ function resolveTargetUrl(url: URL): URL | undefined {
   }
 }
 
-function createEventFetch(request: Request): typeof fetch {
-  const requestUrl = new URL(request.url)
-
+function createEventFetch(request: Request, requestUrl = new URL(request.url)): typeof fetch {
   return (input, init) => {
     const headers = collectFetchHeaders(input, init)
 
-    if (isSameOriginFetchTarget(input, requestUrl)) {
+    const target = resolveFetchTargetUrl(input, requestUrl)
+    const credentials =
+      init?.credentials ?? (input instanceof Request ? input.credentials : undefined)
+    if (target?.origin === requestUrl.origin && credentials !== 'omit') {
       const cookie = request.headers.get('cookie')
       if (cookie && !headers.has('cookie')) {
         headers.set('cookie', cookie)
@@ -536,7 +541,7 @@ function createEventFetch(request: Request): typeof fetch {
       }
     }
 
-    return fetch(input, {
+    return fetch(input instanceof Request ? input : target ?? input, {
       ...init,
       headers,
     })
@@ -548,12 +553,6 @@ function collectFetchHeaders(input: RequestInfo | URL, init?: RequestInit): Head
   const initHeaders = new Headers(init?.headers)
   initHeaders.forEach((value, key) => headers.set(key, value))
   return headers
-}
-
-function isSameOriginFetchTarget(input: RequestInfo | URL, requestUrl: URL): boolean {
-  const target = resolveFetchTargetUrl(input, requestUrl)
-  if (!target) return false
-  return target.origin === requestUrl.origin
 }
 
 function resolveFetchTargetUrl(input: RequestInfo | URL, requestUrl: URL): URL | undefined {

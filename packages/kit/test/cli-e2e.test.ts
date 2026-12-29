@@ -37,6 +37,17 @@ describe('cli e2e', () => {
     'runs build and preview commands for a scaffolded app',
     async () => {
       const fixtureRoot = await createFixture('cli-e2e')
+      await fs.writeFile(path.join(fixtureRoot, 'src/routes/session.ts'), `
+        export function GET({ request, url }) {
+          const headers = new Headers()
+          headers.append('set-cookie', 'a=1; Path=/')
+          headers.append('set-cookie', 'b=2; Path=/; HttpOnly')
+          return Response.json({ origin: url.origin, cookie: request.headers.get('cookie') }, { headers })
+        }
+      `)
+      await fs.writeFile(path.join(fixtureRoot, 'src/routes/relative.ts'), `
+        export async function GET(event) { return event.fetch('/session') }
+      `)
       await linkWorkspacePackage(fixtureRoot, '@fictjs/kit', kitPackageRoot)
       await linkWorkspacePackage(fixtureRoot, '@fictjs/adapter-node', adapterNodePackageRoot)
 
@@ -90,6 +101,9 @@ describe('cli e2e', () => {
       expect(user.status).toBe(200)
       expect((await user.text()).replace(/<!--.*?-->/g, '')).toContain('<h1>User 42</h1>')
       expect((await fetch(`${baseUrl}/missing`)).status).toBe(404)
+      const relative = await fetch(`${baseUrl}/relative`, { headers: { cookie: 'session=ok' } })
+      expect(relative.headers.getSetCookie()).toEqual(['a=1; Path=/', 'b=2; Path=/; HttpOnly'])
+      expect(await relative.json()).toEqual({ origin: baseUrl, cookie: 'session=ok' })
       expect(logs).toContain('Node server running')
     },
     180_000,
