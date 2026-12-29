@@ -123,8 +123,8 @@ describe('addFeatures', () => {
     expect(packageJson.scripts.lint).toBe('eslint .')
     expect(packageJson.scripts.test).toBe('vitest run')
     expect(packageJson.scripts['test:e2e']).toBe('playwright test')
-    expect(packageJson.devDependencies.tailwindcss).toBe('^3.4.17')
-    expect(packageJson.devDependencies['@playwright/test']).toBe('^1.58.2')
+    expect(packageJson.devDependencies.tailwindcss).toBe('^3.4.19')
+    expect(packageJson.devDependencies['@playwright/test']).toBe('^1.66.1')
 
     await expect(fs.stat(path.join(root, 'tailwind.config.ts'))).resolves.toBeDefined()
     await expect(fs.stat(path.join(root, 'playwright.config.ts'))).resolves.toBeDefined()

@@ -97,10 +97,10 @@ describe('create-fict', () => {
       scripts: Record<string, string>
     }
 
-    expect(packageJson.devDependencies.tailwindcss).toBe('^3.4.17')
-    expect(packageJson.devDependencies.postcss).toBe('^8.5.6')
-    expect(packageJson.devDependencies.autoprefixer).toBe('^10.4.21')
-    expect(packageJson.devDependencies['@playwright/test']).toBe('^1.58.2')
+    expect(packageJson.devDependencies.tailwindcss).toBe('^3.4.19')
+    expect(packageJson.devDependencies.postcss).toBe('^8.5.35')
+    expect(packageJson.devDependencies.autoprefixer).toBe('^10.7.1')
+    expect(packageJson.devDependencies['@playwright/test']).toBe('^1.66.1')
     expect(packageJson.scripts['test:e2e']).toBe('playwright test')
 
     await expect(fs.stat(path.join(targetDir, 'tailwind.config.ts'))).resolves.toBeDefined()

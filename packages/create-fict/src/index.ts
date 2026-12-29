@@ -7,19 +7,30 @@ import { fileURLToPath } from 'node:url'
 import { cac } from 'cac'
 import pc from 'picocolors'
 
+import {
+  AUTOPREFIXER_VERSION_RANGE,
+  ESLINT_CONFIG_SOURCE,
+  ESLINT_JS_VERSION_RANGE,
+  ESLINT_PRETTIER_VERSION_RANGE,
+  ESLINT_VERSION_RANGE,
+  PLAYWRIGHT_CONFIG_SOURCE,
+  PLAYWRIGHT_TEST_SOURCE,
+  PLAYWRIGHT_VERSION_RANGE,
+  POSTCSS_CONFIG_SOURCE,
+  POSTCSS_VERSION_RANGE,
+  TAILWIND_CONFIG_SOURCE,
+  TAILWIND_STYLES_SOURCE,
+  TAILWIND_VERSION_RANGE,
+  TEST_SOURCE,
+  TYPESCRIPT_ESLINT_VERSION_RANGE,
+  VITEST_CONFIG_SOURCE,
+  VITEST_VERSION_RANGE,
+} from '../../../shared/scaffold'
 import packageJson from '../package.json'
 
 type AdapterChoice = 'node' | 'static'
 const ADAPTER_CHOICES: AdapterChoice[] = ['node', 'static']
 const INTERNAL_FICTJS_VERSION_RANGE = '^0.1.0'
-const ESLINT_VERSION_RANGE = '^9.39.2'
-const TYPESCRIPT_ESLINT_VERSION_RANGE = '^8.56.0'
-const ESLINT_PRETTIER_VERSION_RANGE = '^10.1.8'
-const VITEST_VERSION_RANGE = '^4.0.18'
-const TAILWIND_VERSION_RANGE = '^3.4.17'
-const POSTCSS_VERSION_RANGE = '^8.5.6'
-const AUTOPREFIXER_VERSION_RANGE = '^10.4.21'
-const PLAYWRIGHT_VERSION_RANGE = '^1.58.2'
 
 interface ResolvedFeatures {
   adapter: AdapterChoice
@@ -333,7 +344,7 @@ async function applyFeatureSelections(targetDir: string, features: ResolvedFeatu
   if (features.eslint) {
     scripts.lint = 'eslint .'
     devDependencies.eslint = ESLINT_VERSION_RANGE
-    devDependencies['@eslint/js'] = ESLINT_VERSION_RANGE
+    devDependencies['@eslint/js'] = ESLINT_JS_VERSION_RANGE
     devDependencies['typescript-eslint'] = TYPESCRIPT_ESLINT_VERSION_RANGE
     devDependencies['eslint-config-prettier'] = ESLINT_PRETTIER_VERSION_RANGE
     await fs.writeFile(path.join(targetDir, 'eslint.config.js'), ESLINT_CONFIG_SOURCE)
@@ -437,19 +448,3 @@ async function removeLineFromFile(filePath: string, line: string): Promise<void>
 function sortKeys<T extends Record<string, string>>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))) as T
 }
-
-const ESLINT_CONFIG_SOURCE = `import eslint from '@eslint/js'\nimport prettier from 'eslint-config-prettier'\nimport tseslint from 'typescript-eslint'\n\nexport default tseslint.config(\n  {\n    ignores: ['dist/**', 'node_modules/**'],\n  },\n  eslint.configs.recommended,\n  ...tseslint.configs.recommended,\n  prettier,\n)\n`
-
-const VITEST_CONFIG_SOURCE = `import { defineConfig } from 'vitest/config'\n\nexport default defineConfig({\n  test: {\n    environment: 'node',\n    include: ['test/**/*.test.ts'],\n  },\n})\n`
-
-const TEST_SOURCE = `import { describe, expect, it } from 'vitest'\n\ndescribe('app', () => {\n  it('works', () => {\n    expect(1 + 1).toBe(2)\n  })\n})\n`
-
-const TAILWIND_CONFIG_SOURCE = `import type { Config } from 'tailwindcss'\n\nconst config: Config = {\n  content: ['./index.html', './src/**/*.{ts,tsx,js,jsx}'],\n  theme: {\n    extend: {},\n  },\n  plugins: [],\n}\n\nexport default config\n`
-
-const POSTCSS_CONFIG_SOURCE = `module.exports = {\n  plugins: {\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}\n`
-
-const TAILWIND_STYLES_SOURCE = `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n`
-
-const PLAYWRIGHT_CONFIG_SOURCE = `import { defineConfig } from '@playwright/test'\n\nexport default defineConfig({\n  testDir: './e2e',\n  use: {\n    baseURL: 'http://127.0.0.1:5173',\n    headless: true,\n  },\n  webServer: {\n    command: 'pnpm dev',\n    url: 'http://127.0.0.1:5173',\n    reuseExistingServer: !process.env.CI,\n  },\n})\n`
-
-const PLAYWRIGHT_TEST_SOURCE = `import { expect, test } from '@playwright/test'\n\ntest('home page renders', async ({ page }) => {\n  await page.goto('/')\n  await expect(page.getByRole('heading', { name: 'Fict Kit' })).toBeVisible()\n})\n`
