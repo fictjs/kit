@@ -1,254 +1,127 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type * as Babel from '@babel/core'
-import type { NodePath, PluginObj, PluginPass } from '@babel/core'
-import type { Binding } from '@babel/traverse'
+import type { NodePath, PluginObj } from '@babel/core'
+import * as t from '@babel/types'
 import type { Plugin } from 'vite'
 
-type State = Omit<PluginPass, 'opts'> & {
-  opts: { pick: string[] }
-  refs: Set<NodePath>
-  done: boolean
-}
+const serverExports = new Set([
+  'load',
+  'action',
+  'GET',
+  'POST',
+  'PUT',
+  'DELETE',
+  'PATCH',
+  'HEAD',
+  'OPTIONS',
+])
 
-function treeShakeTransform({ types: t }: typeof Babel): PluginObj<State> {
-  function getIdentifier(pathLike: any) {
-    const parentPath = pathLike.parentPath
+function stripRouteExports(program: NodePath<t.Program>): void {
+  const serverBindings = new Set<string>()
+  const originallyUnused = new Set(
+    Object.values(program.scope.bindings)
+      .filter(binding => !binding.referenced)
+      .map(binding => binding.identifier.name),
+  )
 
-    if (parentPath.type === 'VariableDeclarator') {
-      const name = parentPath.get('id')
-      return name.node.type === 'Identifier' ? name : null
+  for (const statement of program.get('body')) {
+    if (statement.isExportAllDeclaration()) {
+      // A wildcard cannot export the page default and may expose server handlers.
+      statement.remove()
+      continue
+    }
+    if (!statement.isExportNamedDeclaration()) continue
+
+    const { declaration, source, specifiers } = statement.node
+    if (!declaration) {
+      statement.node.specifiers = specifiers.filter(specifier => {
+        const name = t.isIdentifier(specifier.exported)
+          ? specifier.exported.name
+          : specifier.exported.value
+        if (!source && t.isExportSpecifier(specifier) && serverExports.has(name)) {
+          serverBindings.add(specifier.local.name)
+        }
+        return name === 'route' || name === 'default'
+      })
+      if (!statement.node.specifiers.length) statement.remove()
+      continue
     }
 
-    if (parentPath.type === 'AssignmentExpression') {
-      const name = parentPath.get('left')
-      return name.node.type === 'Identifier' ? name : null
+    const names = Object.keys(t.getOuterBindingIdentifiers(declaration))
+    for (const name of names) {
+      if (serverExports.has(name)) serverBindings.add(name)
     }
-
-    if (pathLike.node.type === 'ArrowFunctionExpression') return null
-
-    return pathLike.node.id && pathLike.node.id.type === 'Identifier' ? pathLike.get('id') : null
+    // A helper may be used by both the page and a loader. Remove its export,
+    // then decide whether to retain its declaration from the live references.
+    if (names.includes('route')) {
+      statement.replaceWithMultiple([
+        declaration,
+        t.exportNamedDeclaration(null, [
+          t.exportSpecifier(t.identifier('route'), t.identifier('route')),
+        ]),
+      ])
+    } else {
+      statement.replaceWith(declaration)
+    }
   }
 
-  function isIdentifierReferenced(identifier: any) {
-    const binding: Binding | undefined = identifier.scope.getBinding(identifier.node.name)
+  program.scope.crawl()
+  const bindings = Object.values(program.scope.bindings)
+  const declarations = new Set(bindings.map(binding => binding.path))
+  const dependencies = new Map<NodePath, Set<NodePath>>()
+  const live = new Set<NodePath>()
 
-    if (!binding?.referenced) {
-      return false
-    }
-
-    if (binding.path.type === 'FunctionDeclaration') {
-      return !binding.constantViolations
-        .concat(binding.referencePaths)
-        .every((reference: any) => reference.findParent((parent: any) => parent === binding.path))
-    }
-
-    return true
-  }
-
-  function markFunction(pathLike: any, state: any) {
-    const identifier = getIdentifier(pathLike)
-    if (identifier?.node && isIdentifierReferenced(identifier)) {
-      state.refs.add(identifier)
+  for (const binding of bindings) {
+    if (originallyUnused.has(binding.identifier.name)) live.add(binding.path)
+    for (const ref of binding.referencePaths) {
+      if (ref.findParent(parent => parent.isTSType())) continue
+      const owner = ref.findParent(parent => declarations.has(parent))
+      if (!owner) {
+        live.add(binding.path)
+        continue
+      }
+      const deps = dependencies.get(owner) ?? new Set<NodePath>()
+      deps.add(binding.path)
+      dependencies.set(owner, deps)
     }
   }
 
-  function markImport(pathLike: any, state: any) {
-    const local = pathLike.get('local')
-    if (isIdentifierReferenced(local)) {
-      state.refs.add(local)
+  // Set iteration also visits newly-added dependencies, including cycles.
+  for (const path of live) {
+    for (const dependency of dependencies.get(path) ?? []) live.add(dependency)
+  }
+  for (const name of serverBindings) {
+    const binding = program.scope.bindings[name]
+    if (binding && live.has(binding.path)) {
+      throw binding.path.buildCodeFrameError(
+        `[fict-kit] Client route depends on server export "${name}".`,
+      )
     }
   }
 
-  return {
-    visitor: {
-      Program: {
-        enter(programPath, state) {
-          state.refs = new Set<NodePath>()
-          state.done = false
-
-          programPath.traverse(
-            {
-              VariableDeclarator(variablePath, passState: any) {
-                if (variablePath.node.id.type === 'Identifier') {
-                  const local = variablePath.get('id')
-                  if (isIdentifierReferenced(local)) {
-                    passState.refs.add(local)
-                  }
-                  return
-                }
-
-                if (variablePath.node.id.type === 'ObjectPattern') {
-                  const pattern = variablePath.get('id')
-                  const properties = pattern.get('properties') as NodePath[]
-
-                  for (const property of properties) {
-                    const local = property.get(
-                      property.node.type === 'ObjectProperty'
-                        ? 'value'
-                        : property.node.type === 'RestElement'
-                          ? 'argument'
-                          : (() => {
-                              throw new Error('Unexpected object pattern node')
-                            })(),
-                    )
-
-                    if (isIdentifierReferenced(local)) {
-                      passState.refs.add(local)
-                    }
-                  }
-
-                  return
-                }
-
-                if (variablePath.node.id.type === 'ArrayPattern') {
-                  const pattern = variablePath.get('id')
-                  const elements = pattern.get('elements') as NodePath[]
-
-                  for (const element of elements) {
-                    let local: NodePath<any> | undefined
-                    if (element.node?.type === 'Identifier') {
-                      local = element
-                    } else if (element.node?.type === 'RestElement') {
-                      local = element.get('argument')
-                    }
-
-                    if (local && isIdentifierReferenced(local)) {
-                      passState.refs.add(local)
-                    }
-                  }
-                }
-              },
-
-              ExportDefaultDeclaration(exportPath) {
-                if (!state.opts.pick.includes('default')) {
-                  exportPath.remove()
-                }
-              },
-
-              ExportNamedDeclaration(exportPath) {
-                const specifiers = exportPath.get('specifiers')
-                if (specifiers.length > 0) {
-                  for (const specifier of specifiers) {
-                    const exported = t.isIdentifier(specifier.node.exported)
-                      ? specifier.node.exported.name
-                      : specifier.node.exported.value
-                    if (!state.opts.pick.includes(exported)) {
-                      specifier.remove()
-                    }
-                  }
-
-                  if (exportPath.node.specifiers.length < 1) {
-                    exportPath.remove()
-                  }
-                  return
-                }
-
-                const declaration = exportPath.get('declaration')
-                if (!declaration.node) {
-                  return
-                }
-
-                if (declaration.node.type === 'FunctionDeclaration') {
-                  const name = declaration.node.id?.name
-                  if (name && !state.opts.pick.includes(name)) {
-                    exportPath.remove()
-                  }
-                  return
-                }
-
-                if (declaration.node.type === 'VariableDeclaration') {
-                  const declarations = declaration.get('declarations') as NodePath<any>[]
-                  for (const declarator of declarations) {
-                    if (declarator.node.id.type !== 'Identifier') continue
-                    if (!state.opts.pick.includes(declarator.node.id.name)) {
-                      declarator.remove()
-                    }
-                  }
-
-                  if (declaration.node.declarations.length < 1) {
-                    exportPath.remove()
-                  }
-                }
-              },
-
-              FunctionDeclaration: markFunction,
-              FunctionExpression: markFunction,
-              ArrowFunctionExpression: markFunction,
-              ImportSpecifier: markImport,
-              ImportDefaultSpecifier: markImport,
-              ImportNamespaceSpecifier: markImport,
-
-              ImportDeclaration(importPath, passState: any) {
-                if (importPath.node.source.value.endsWith('.css')) {
-                  if (!passState.opts.pick.includes('$css')) {
-                    importPath.remove()
-                  }
-                }
-              },
-            },
-            state,
-          )
-
-          const refs = state.refs
-          let removedCount = 0
-
-          const sweepFunction = (sweepPath: any) => {
-            const identifier = getIdentifier(sweepPath)
-            if (!identifier?.node) return
-            if (!refs.has(identifier)) return
-            if (isIdentifierReferenced(identifier)) return
-
-            removedCount += 1
-            if (
-              t.isAssignmentExpression(sweepPath.parentPath) ||
-              t.isVariableDeclarator(sweepPath.parentPath)
-            ) {
-              sweepPath.parentPath.remove()
-            } else {
-              sweepPath.remove()
-            }
-          }
-
-          const sweepImport = (sweepPath: any) => {
-            const local = sweepPath.get('local')
-            if (!refs.has(local)) return
-            if (isIdentifierReferenced(local)) return
-
-            removedCount += 1
-            sweepPath.remove()
-            if (sweepPath.parent.specifiers.length === 0) {
-              sweepPath.parentPath.remove()
-            }
-          }
-
-          do {
-            programPath.scope.crawl()
-            removedCount = 0
-            programPath.traverse({
-              VariableDeclarator(variablePath) {
-                if (variablePath.node.id.type !== 'Identifier') return
-                const local = variablePath.get('id')
-                if (refs.has(local as NodePath) && !isIdentifierReferenced(local)) {
-                  removedCount += 1
-                  variablePath.remove()
-                }
-              },
-              FunctionDeclaration: sweepFunction,
-              FunctionExpression: sweepFunction,
-              ArrowFunctionExpression: sweepFunction,
-              ImportSpecifier: sweepImport,
-              ImportDefaultSpecifier: sweepImport,
-              ImportNamespaceSpecifier: sweepImport,
-            })
-          } while (removedCount)
-        },
-      },
-    },
+  for (const path of declarations) {
+    if (live.has(path) || path.removed) continue
+    const parent = path.parentPath
+    if (parent?.isImportDeclaration() && parent.node.specifiers.length === 1) parent.remove()
+    else path.remove()
   }
 }
 
-// Fict only compiles source modules. Keep their canonical IDs and select the
-// client exports before the compiler runs, using Vite's per-environment graph.
+const treeShakeTransform: PluginObj = { visitor: { Program: stripRouteExports } }
+
+export async function transformClientRoute(code: string, filename: string) {
+  const babel = await import('@babel/core')
+  const result = await babel.transformAsync(code, {
+    plugins: [treeShakeTransform],
+    parserOpts: { plugins: ['jsx', 'typescript'] },
+    filename,
+    sourceMaps: true,
+    configFile: false,
+    babelrc: false,
+  })
+  if (result?.code == null) return
+  return { code: result.code, map: result.map }
+}
+
+// Keep canonical IDs so Fict compiles the result in Vite's client graph.
 export function kitTreeShake(routeFiles: ReadonlySet<string>): Plugin {
   return {
     name: 'fict-kit:tree-shake',
@@ -257,21 +130,13 @@ export function kitTreeShake(routeFiles: ReadonlySet<string>): Plugin {
       if (options?.ssr) return
       const [filename, query] = id.split('?')
       if (!filename || !routeFiles.has(filename)) return
-      if (query && [...new URLSearchParams(query).keys()].some(key => !['import', 't', 'v'].includes(key))) {
+      if (
+        query &&
+        [...new URLSearchParams(query).keys()].some(key => !['import', 't', 'v'].includes(key))
+      ) {
         return
       }
-
-      const babel = await import('@babel/core')
-      const result = await babel.transformAsync(code, {
-        plugins: [[treeShakeTransform, { pick: ['default', 'route', '$css'] }]],
-        parserOpts: { plugins: ['jsx', 'typescript'] },
-        filename,
-        sourceMaps: true,
-        configFile: false,
-        babelrc: false,
-      })
-      if (result?.code == null) return
-      return { code: result.code, map: result.map }
+      return transformClientRoute(code, filename)
     },
   }
 }
