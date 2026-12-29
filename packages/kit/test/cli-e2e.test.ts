@@ -178,6 +178,9 @@ describe('cli e2e', () => {
 
       const rootResponse = await fetch(`${baseUrl}/`)
       expect(rootResponse.status).toBe(200)
+      const staticHome = await rootResponse.text()
+      expect(staticHome).toContain('href="/about/"')
+      expect(staticHome).not.toContain('/users/42')
 
       const aboutResponse = await fetch(`${baseUrl}/about/`)
       expect(aboutResponse.status).toBe(200)

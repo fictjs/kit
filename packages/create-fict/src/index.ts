@@ -113,7 +113,8 @@ export async function scaffoldProject(
   if (existing.length > 0) {
     const realTarget = await fs.realpath(targetDir)
     const cwd = await fs.realpath(process.cwd())
-    if (isInside(realTarget, cwd) || isInside(realTarget, templateDir)) {
+    const templates = path.dirname(templateDir)
+    if (isInside(realTarget, cwd) || isInside(realTarget, templates) || isInside(templates, realTarget)) {
       throw new Error(`[create-fict] Refusing to remove a working or template directory: ${targetDir}`)
     }
 
@@ -129,6 +130,10 @@ export async function scaffoldProject(
 
   await fs.mkdir(targetDir, { recursive: true })
   await copyDirectory(templateDir, targetDir)
+  await copyDirectory(
+    path.join(path.dirname(templateDir), 'routes', features.adapter),
+    path.join(targetDir, 'src/routes'),
+  )
 
   const packageJsonPath = path.join(targetDir, 'package.json')
   const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as {

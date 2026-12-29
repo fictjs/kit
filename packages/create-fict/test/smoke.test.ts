@@ -29,6 +29,7 @@ describe('create-fict', () => {
     }
 
     expect(packageJson.name).toBe('my-app')
+    await expect(fs.stat(path.join(targetDir, 'src/routes/users/[id].tsx'))).resolves.toBeDefined()
     expect(await fs.readFile(path.join(targetDir, '.gitignore'), 'utf8')).toContain('node_modules')
     expect(await fs.readdir(targetDir)).not.toContain('_gitignore')
     expect(packageJson.scripts.typecheck).toBe('fict-kit sync && tsc --noEmit')
@@ -74,6 +75,10 @@ describe('create-fict', () => {
 
     const config = await fs.readFile(path.join(targetDir, 'fict.config.ts'), 'utf8')
     expect(config).toContain("@fictjs/adapter-static")
+    const home = await fs.readFile(path.join(targetDir, 'src/routes/index.tsx'), 'utf8')
+    expect(home).toContain('<a href="/about/">')
+    expect(home).not.toContain('/users/')
+    expect(await fs.readdir(path.join(targetDir, 'src/routes'))).not.toContain('users')
 
     await expect(fs.stat(path.join(targetDir, 'eslint.config.js'))).rejects.toThrow()
     await expect(fs.stat(path.join(targetDir, 'vitest.config.ts'))).rejects.toThrow()
