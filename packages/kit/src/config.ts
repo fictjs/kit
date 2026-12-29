@@ -12,7 +12,29 @@ export interface AdapterContext {
 
 export interface Adapter {
   name: string
+  preview?: { kind: 'node' | 'static'; path: string }
   adapt: (ctx: AdapterContext) => Promise<void> | void
+}
+
+export function resolveBuildFiles(config: ResolvedFictKitConfig) {
+  const { adapter, outDir } = config
+  const clientDir = path.join(outDir, 'client')
+  const serverDir = path.join(outDir, 'server')
+  const preview = adapter?.preview
+  const node = preview?.kind === 'node' || adapter?.name === '@fictjs/adapter-node'
+  const site = preview?.kind === 'static' || adapter?.name === '@fictjs/adapter-static'
+  const previewDir = site ? path.resolve(outDir, preview?.path ?? 'static') : clientDir
+  const entryFile = node
+    ? path.resolve(outDir, preview?.path ?? 'index.js')
+    : path.join(previewDir, 'index.html')
+  return {
+    clientDir,
+    serverDir,
+    manifestFile: path.join(clientDir, '.vite', 'manifest.json'),
+    previewDir,
+    entryFile,
+    node,
+  }
 }
 
 export interface SSRConfig {

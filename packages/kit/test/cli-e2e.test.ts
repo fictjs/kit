@@ -135,12 +135,17 @@ describe('cli e2e', () => {
     'runs build and preview commands for a scaffolded static app',
     async () => {
       const fixtureRoot = await createFixture('cli-e2e-static', { adapter: 'static' })
+      // A previous Node build must never take precedence over the selected adapter.
+      await fs.mkdir(path.join(fixtureRoot, 'dist/server'), { recursive: true })
+      await fs.writeFile(path.join(fixtureRoot, 'dist/index.js'), 'throw new Error("stale Node entry")')
+      await fs.writeFile(path.join(fixtureRoot, 'dist/server/obsolete.js'), 'stale')
       await linkWorkspacePackage(fixtureRoot, '@fictjs/kit', kitPackageRoot)
       await linkWorkspacePackage(fixtureRoot, '@fictjs/adapter-static', adapterStaticPackageRoot)
 
       await runCliCommand(['build'], fixtureRoot)
 
       await expect(fs.stat(path.join(fixtureRoot, 'dist', 'static', 'index.html'))).resolves.toBeDefined()
+      await expect(fs.stat(path.join(fixtureRoot, 'dist/server/obsolete.js'))).rejects.toThrow()
       await expect(
         fs.stat(path.join(fixtureRoot, 'dist', 'static', 'about', 'index.html')),
       ).resolves.toBeDefined()

@@ -70,7 +70,8 @@ describe('doctor report', () => {
         2,
       ),
       'src/routes/index.tsx': 'export default function Page() { return null }',
-      'dist/client/fict.manifest.json': '{}',
+      'dist/client/.vite/manifest.json': '{}',
+      'dist/client/index.html': '<main></main>',
       'dist/server/entry.js': '',
     })
 
@@ -81,6 +82,7 @@ describe('doctor report', () => {
     expect(getCheck(report, 'client_dir')?.status).toBe('ok')
     expect(getCheck(report, 'server_dir')?.status).toBe('ok')
     expect(getCheck(report, 'manifest_file')?.status).toBe('ok')
+    expect(getCheck(report, 'adapter_entry')?.status).toBe('ok')
   })
 })
 

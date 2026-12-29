@@ -13,6 +13,7 @@ export interface AdapterNodeOptions {
 export function adapterNode(options: AdapterNodeOptions = {}): Adapter {
   return {
     name: '@fictjs/adapter-node',
+    preview: { kind: 'node', path: options.outFile ?? 'index.js' },
     async adapt(context) {
       const outFile = resolveOutFile(context, options.outFile)
       const serverEntry = await resolveServerEntry(context, options.serverEntry)

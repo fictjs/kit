@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-import { loadConfig } from './config'
+import { loadConfig, resolveBuildFiles } from './config'
 import { scanRoutes } from './core/routes/scan'
 
 export type DoctorCheckStatus = 'ok' | 'warn' | 'error'
@@ -131,29 +131,14 @@ export async function collectDoctorReport(
   }
 
   const outDir = resolvedConfig.outDir
-  const clientDir = path.join(outDir, 'client')
-  const serverDir = path.join(outDir, 'server')
-  const manifestFile = path.join(clientDir, 'fict.manifest.json')
-  const adapterEntry = path.join(outDir, 'index.js')
+  const { clientDir, serverDir, manifestFile, entryFile } = resolveBuildFiles(resolvedConfig)
 
   checks.push(await makePathCheck('out_dir', 'Build outDir', outDir))
   checks.push(await makePathCheck('client_dir', 'Client output dir', clientDir))
   checks.push(await makePathCheck('server_dir', 'Server output dir', serverDir))
   checks.push(await makePathCheck('manifest_file', 'Client manifest', manifestFile))
 
-  if (resolvedConfig.adapter?.name === '@fictjs/adapter-node') {
-    checks.push(await makePathCheck('adapter_entry', 'Adapter node entry', adapterEntry))
-  } else {
-    const hasAdapterEntry = await pathExists(adapterEntry)
-    checks.push({
-      id: 'adapter_entry',
-      status: hasAdapterEntry ? 'ok' : 'warn',
-      message: 'Adapter entry',
-      detail: hasAdapterEntry
-        ? adapterEntry
-        : 'No adapter runtime entry found at dist/index.js',
-    })
-  }
+  checks.push(await makePathCheck('adapter_entry', 'Preview entry', entryFile))
 
   return finalizeReport(checks)
 }

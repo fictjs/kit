@@ -22,6 +22,7 @@ export interface AdapterStaticOptions {
 export function adapterStatic(options: AdapterStaticOptions = {}): Adapter {
   return {
     name: '@fictjs/adapter-static',
+    preview: { kind: 'static', path: options.outDir ?? 'static' },
     async adapt(context) {
       const output = path.resolve(resolveTargetDir(context, options.outDir))
       await stageOutput(context, output, async targetDir => {

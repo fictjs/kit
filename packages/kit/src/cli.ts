@@ -9,7 +9,7 @@ import { build, createServer, preview } from 'vite'
 import packageJson from '../package.json'
 
 import { addFeatures } from './add'
-import { loadConfig, type ResolvedFictKitConfig } from './config'
+import { loadConfig, resolveBuildFiles, type ResolvedFictKitConfig } from './config'
 import { assertNoRouteErrors, scanRoutes } from './core/routes/scan'
 import { collectDoctorReport, formatDoctorReport } from './doctor'
 import { fictKit, type FictKitPluginOptions } from './plugin/fict-kit'
@@ -122,15 +122,13 @@ async function runDev(options: ServerCliOptions): Promise<void> {
 async function runBuild(options: CommonCliOptions): Promise<void> {
   const cwd = process.cwd()
   const resolved = await loadConfig(cwd, options.config)
-  const plugins = fictKit(toPluginOptions(options.config, resolved))
-
-  const clientOutDir = path.join(resolved.outDir, 'client')
-  const serverOutDir = path.join(resolved.outDir, 'server')
+  const pluginOptions = toPluginOptions(options.config, resolved)
+  const { clientDir: clientOutDir, serverDir: serverOutDir } = resolveBuildFiles(resolved)
 
   await build({
     root: cwd,
     configFile: false,
-    plugins,
+    plugins: fictKit(pluginOptions),
     build: {
       outDir: clientOutDir,
       emptyOutDir: true,
@@ -142,10 +140,10 @@ async function runBuild(options: CommonCliOptions): Promise<void> {
   await build({
     root: cwd,
     configFile: false,
-    plugins,
+    plugins: fictKit(pluginOptions),
     build: {
       outDir: serverOutDir,
-      emptyOutDir: false,
+      emptyOutDir: true,
       ssr: 'virtual:fict-kit/entry-server',
       rollupOptions: {
         input: 'virtual:fict-kit/entry-server',
@@ -174,16 +172,18 @@ async function runPreview(options: ServerCliOptions): Promise<void> {
   const host = options.host ?? process.env.HOST
   const port = options.port ? toNumber(options.port) : undefined
 
-  const nodeEntry = path.join(resolved.outDir, 'index.js')
-  if (await pathExists(nodeEntry)) {
+  const { entryFile, node, previewDir } = resolveBuildFiles(resolved)
+  if (!(await pathExists(entryFile))) {
+    throw new Error(`[fict-kit] Missing preview entry ${entryFile}. Run fict-kit build first.`)
+  }
+  if (node) {
     const nodePreviewOptions: { host?: string; port?: number } = {}
     if (host !== undefined) nodePreviewOptions.host = host
     if (port !== undefined) nodePreviewOptions.port = port
-    await runNodePreview(nodeEntry, nodePreviewOptions)
+    await runNodePreview(entryFile, nodePreviewOptions)
     return
   }
 
-  const previewOutDir = await resolvePreviewOutDir(resolved)
   const plugins = fictKit(toPluginOptions(options.config, resolved))
   const previewOptions: NonNullable<Parameters<typeof preview>[0]>['preview'] = {}
   if (host) previewOptions.host = host
@@ -195,7 +195,7 @@ async function runPreview(options: ServerCliOptions): Promise<void> {
     configFile: false,
     plugins,
     build: {
-      outDir: previewOutDir,
+      outDir: previewDir,
     },
     preview: previewOptions,
   })
@@ -230,8 +230,12 @@ async function runInspect(options: CommonCliOptions): Promise<void> {
   }
   const doctor = await collectDoctorReport(doctorOptions)
 
-  const clientOutDir = path.join(resolved.outDir, 'client')
-  const serverOutDir = path.join(resolved.outDir, 'server')
+  const {
+    clientDir: clientOutDir,
+    serverDir: serverOutDir,
+    entryFile: adapterEntryFile,
+    manifestFile,
+  } = resolveBuildFiles(resolved)
 
   const payload = {
     environment: {
@@ -253,14 +257,14 @@ async function runInspect(options: CommonCliOptions): Promise<void> {
       outDir: resolved.outDir,
       clientDir: clientOutDir,
       serverDir: serverOutDir,
-      manifestFile: path.join(clientOutDir, 'fict.manifest.json'),
-      adapterEntryFile: path.join(resolved.outDir, 'index.js'),
+      manifestFile,
+      adapterEntryFile,
       exists: {
         outDir: await pathExists(resolved.outDir),
         clientDir: await pathExists(clientOutDir),
         serverDir: await pathExists(serverOutDir),
-        manifestFile: await pathExists(path.join(clientOutDir, 'fict.manifest.json')),
-        adapterEntryFile: await pathExists(path.join(resolved.outDir, 'index.js')),
+        manifestFile: await pathExists(manifestFile),
+        adapterEntryFile: await pathExists(adapterEntryFile),
       },
       clientFiles: await readDirSafe(clientOutDir),
       serverFiles: await readDirSafe(serverOutDir),
@@ -346,17 +350,6 @@ async function pathExists(filePath: string): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-async function resolvePreviewOutDir(config: ResolvedFictKitConfig): Promise<string> {
-  const staticDir = path.join(config.outDir, 'static')
-  const staticMetadata = path.join(staticDir, '.fict-adapter-static.json')
-
-  if ((await pathExists(staticMetadata)) || config.adapter?.name === '@fictjs/adapter-static') {
-    return staticDir
-  }
-
-  return path.join(config.outDir, 'client')
 }
 
 async function readDirSafe(dirPath: string): Promise<string[]> {
