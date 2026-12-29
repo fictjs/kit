@@ -42,6 +42,7 @@ export interface AddFeaturesResult {
   cwd: string
   applied: AddFeature[]
   files: string[]
+  preserved: string[]
 }
 
 const FEATURE_ALIASES: Record<string, AddFeature> = {
@@ -81,6 +82,35 @@ export async function addFeatures(options: AddFeaturesOptions): Promise<AddFeatu
   const dependencies = packageJson.dependencies ?? {}
   const devDependencies = packageJson.devDependencies ?? {}
 
+  const preserved = new Set<string>()
+  async function scaffold(file: string, content: string) {
+    // An existing config may use a different extension. Do not shadow it.
+    if (file.includes('.config.')) {
+      const stem = file.slice(0, file.lastIndexOf('.'))
+      for (const ext of ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts']) {
+        const candidate = stem + '.' + ext
+        if (existsSync(path.join(cwd, candidate))) {
+          preserved.add(candidate)
+          return
+        }
+      }
+    }
+
+    const target = path.join(cwd, file)
+    await fs.mkdir(path.dirname(target), { recursive: true })
+    try {
+      await fs.writeFile(target, content, { flag: 'wx' })
+      files.add(file)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      preserved.add(file)
+    }
+  }
+
+  function addTool(name: string, version: string) {
+    if (!dependencies[name]) devDependencies[name] ??= version
+  }
+
   const adapterFeature = findAdapterFeature(resolvedFeatures)
   if (adapterFeature === 'adapter-static') {
     dependencies['@fictjs/adapter-static'] = INTERNAL_ADAPTER_VERSION_RANGE
@@ -95,52 +125,43 @@ export async function addFeatures(options: AddFeaturesOptions): Promise<AddFeatu
   }
 
   if (resolvedFeatures.includes('eslint')) {
-    scripts.lint = 'eslint .'
-    devDependencies.eslint = ESLINT_VERSION_RANGE
-    devDependencies['@eslint/js'] = ESLINT_JS_VERSION_RANGE
-    devDependencies['typescript-eslint'] = TYPESCRIPT_ESLINT_VERSION_RANGE
-    devDependencies['eslint-config-prettier'] = ESLINT_PRETTIER_VERSION_RANGE
+    scripts.lint ??= 'eslint .'
+    addTool('eslint', ESLINT_VERSION_RANGE)
+    addTool('@eslint/js', ESLINT_JS_VERSION_RANGE)
+    addTool('typescript-eslint', TYPESCRIPT_ESLINT_VERSION_RANGE)
+    addTool('eslint-config-prettier', ESLINT_PRETTIER_VERSION_RANGE)
 
-    await writeFile(path.join(cwd, 'eslint.config.js'), ESLINT_CONFIG_SOURCE)
-    files.add('eslint.config.js')
+    await scaffold('eslint.config.js', ESLINT_CONFIG_SOURCE)
   }
 
   if (resolvedFeatures.includes('vitest')) {
-    scripts.test = 'vitest run'
-    scripts['test:watch'] = 'vitest'
-    devDependencies.vitest = VITEST_VERSION_RANGE
+    scripts.test ??= 'vitest run'
+    scripts['test:watch'] ??= 'vitest'
+    addTool('vitest', VITEST_VERSION_RANGE)
 
-    await writeFile(path.join(cwd, 'vitest.config.ts'), VITEST_CONFIG_SOURCE)
-    await fs.mkdir(path.join(cwd, 'test'), { recursive: true })
-    await writeFile(path.join(cwd, 'test/app.test.ts'), TEST_SOURCE)
-    files.add('vitest.config.ts')
-    files.add('test/app.test.ts')
+    await scaffold('vitest.config.ts', VITEST_CONFIG_SOURCE)
+    await scaffold('test/app.test.ts', TEST_SOURCE)
   }
 
   if (resolvedFeatures.includes('tailwind')) {
-    devDependencies.tailwindcss = TAILWIND_VERSION_RANGE
-    devDependencies.postcss = POSTCSS_VERSION_RANGE
-    devDependencies.autoprefixer = AUTOPREFIXER_VERSION_RANGE
+    addTool('tailwindcss', TAILWIND_VERSION_RANGE)
+    addTool('postcss', POSTCSS_VERSION_RANGE)
+    addTool('autoprefixer', AUTOPREFIXER_VERSION_RANGE)
 
-    await writeFile(path.join(cwd, 'tailwind.config.ts'), TAILWIND_CONFIG_SOURCE)
-    await writeFile(path.join(cwd, 'postcss.config.cjs'), POSTCSS_CONFIG_SOURCE)
-    await writeFile(path.join(cwd, 'src/styles.css'), TAILWIND_STYLES_SOURCE)
-    await ensureLineInFile(path.join(cwd, 'src/entry-client.ts'), "import './styles.css'")
-    files.add('tailwind.config.ts')
-    files.add('postcss.config.cjs')
-    files.add('src/styles.css')
-    files.add('src/entry-client.ts')
+    await scaffold('tailwind.config.ts', TAILWIND_CONFIG_SOURCE)
+    await scaffold('postcss.config.cjs', POSTCSS_CONFIG_SOURCE)
+    await scaffold('src/styles.css', TAILWIND_STYLES_SOURCE)
+    if (await ensureStylesImport(path.join(cwd, 'src/entry-client.ts'))) {
+      files.add('src/entry-client.ts')
+    }
   }
 
   if (resolvedFeatures.includes('playwright')) {
-    scripts['test:e2e'] = 'playwright test'
-    devDependencies['@playwright/test'] = PLAYWRIGHT_VERSION_RANGE
+    scripts['test:e2e'] ??= 'playwright test'
+    addTool('@playwright/test', PLAYWRIGHT_VERSION_RANGE)
 
-    await writeFile(path.join(cwd, 'playwright.config.ts'), PLAYWRIGHT_CONFIG_SOURCE)
-    await fs.mkdir(path.join(cwd, 'e2e'), { recursive: true })
-    await writeFile(path.join(cwd, 'e2e/app.spec.ts'), PLAYWRIGHT_TEST_SOURCE)
-    files.add('playwright.config.ts')
-    files.add('e2e/app.spec.ts')
+    await scaffold('playwright.config.ts', PLAYWRIGHT_CONFIG_SOURCE)
+    await scaffold('e2e/app.spec.ts', PLAYWRIGHT_TEST_SOURCE)
   }
 
   packageJson.scripts = sortKeys(scripts)
@@ -151,6 +172,7 @@ export async function addFeatures(options: AddFeaturesOptions): Promise<AddFeatu
   return {
     cwd,
     applied: resolvedFeatures,
+    preserved: [...preserved].sort(),
     files: [...files].sort((left, right) => left.localeCompare(right)),
   }
 }
@@ -163,7 +185,9 @@ function resolveAddFeatures(rawFeatures: string[]): AddFeature[] {
     const normalized = token.trim().toLowerCase()
     if (!normalized) continue
 
-    const feature = FEATURE_ALIASES[normalized]
+    const feature = Object.hasOwn(FEATURE_ALIASES, normalized)
+      ? FEATURE_ALIASES[normalized]
+      : undefined
     if (!feature) {
       const supported = listSupportedAddFeatures().join(', ')
       throw new Error(`[fict-kit] Unknown add feature "${token}". Supported: ${supported}`)
@@ -252,18 +276,18 @@ async function readPackageJson(packageJsonPath: string): Promise<{
   }
 }
 
-async function ensureLineInFile(filePath: string, line: string): Promise<void> {
+async function ensureStylesImport(filePath: string): Promise<boolean> {
+  const line = "import './styles.css'\n"
   if (!existsSync(filePath)) {
-    await writeFile(filePath, `${line}\nimport 'virtual:fict-kit/entry-client'\n`)
-    return
+    await writeFile(filePath, line + "import 'virtual:fict-kit/entry-client'\n")
+    return true
   }
 
   const source = await fs.readFile(filePath, 'utf8')
-  if (source.includes(line)) {
-    return
-  }
+  if (/^\s*import\s*['"]\.\/styles\.css['"]/m.test(source)) return false
 
-  await writeFile(filePath, `${line}\n${source}`)
+  await writeFile(filePath, line + source)
+  return true
 }
 
 async function writeFile(filePath: string, content: string): Promise<void> {

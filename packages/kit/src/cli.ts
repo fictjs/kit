@@ -310,6 +310,13 @@ async function runAdd(features: string[], options: AddCliOptions): Promise<void>
   console.log(`  project: ${result.cwd}`)
   console.log(`  features: ${result.applied.join(', ')}`)
 
+  if (result.preserved.length > 0) {
+    console.log('  kept existing files (review their configuration):')
+    for (const file of result.preserved) {
+      console.log(`    - ${file}`)
+    }
+  }
+
   if (result.files.length > 0) {
     console.log('  updated files:')
     for (const file of result.files) {

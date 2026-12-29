@@ -135,6 +135,40 @@ describe('addFeatures', () => {
     expect(entryClient).toContain("import './styles.css'")
   })
 
+  it('keeps existing project files, scripts and pinned tools when reapplying features', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-add-'))
+    dirs.push(root)
+    const existing = {
+      'eslint.config.mjs': 'export default []\n',
+      'test/app.test.ts': '// local suite\n',
+      'e2e/app.spec.ts': '// local e2e suite\n',
+      'src/styles.css': 'main { color: red; }\n',
+      'src/entry-client.ts': 'import "./styles.css";\n',
+    }
+    await writeFixture(root, {
+      ...existing,
+      'package.json': JSON.stringify({
+        scripts: { test: 'npm run test:custom' },
+        dependencies: { postcss: '8.5.35' },
+        devDependencies: { vitest: '5.1.1' },
+      }),
+    })
+
+    const options = { cwd: root, features: ['tailwind', 'playwright', 'vitest', 'eslint'] }
+    const result = await addFeatures(options)
+    expect(result.files).toContain('vitest.config.ts')
+    expect(result.preserved).toContain('eslint.config.mjs')
+    expect((await addFeatures(options)).files).toEqual([])
+    expect(await fs.readdir(root)).not.toContain('eslint.config.js')
+    for (const [file, content] of Object.entries(existing)) {
+      expect(await fs.readFile(path.join(root, file), 'utf8')).toBe(content)
+    }
+    const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+    expect(pkg.scripts.test).toBe('npm run test:custom')
+    expect(pkg.devDependencies.vitest).toBe('5.1.1')
+    expect(pkg.devDependencies.postcss).toBeUndefined()
+  })
+
   it('throws on unknown feature', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-add-'))
     dirs.push(root)
@@ -146,7 +180,7 @@ describe('addFeatures', () => {
     await expect(
       addFeatures({
         cwd: root,
-        features: ['unknown-feature'],
+        features: ['constructor'],
       }),
     ).rejects.toThrow('Unknown add feature')
   })
