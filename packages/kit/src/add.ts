@@ -24,6 +24,8 @@ import {
   VITEST_VERSION_RANGE,
 } from '../../../shared/scaffold'
 
+import { resolveConfigPath } from './config'
+
 export type AddFeature =
   | 'adapter-node'
   | 'adapter-static'
@@ -71,7 +73,7 @@ export async function addFeatures(options: AddFeaturesOptions): Promise<AddFeatu
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const configFilePath = options.configFile
     ? path.resolve(cwd, options.configFile)
-    : path.join(cwd, 'fict.config.ts')
+    : resolveConfigPath(cwd) ?? path.join(cwd, 'fict.config.ts')
 
   const resolvedFeatures = resolveAddFeatures(options.features)
   const files = new Set<string>()
@@ -112,16 +114,18 @@ export async function addFeatures(options: AddFeaturesOptions): Promise<AddFeatu
   }
 
   const adapterFeature = findAdapterFeature(resolvedFeatures)
-  if (adapterFeature === 'adapter-static') {
-    dependencies['@fictjs/adapter-static'] = INTERNAL_ADAPTER_VERSION_RANGE
-    delete dependencies['@fictjs/adapter-node']
-    await updateAdapterConfig(configFilePath, 'static')
-    files.add(path.relative(cwd, configFilePath))
-  } else if (adapterFeature === 'adapter-node') {
-    dependencies['@fictjs/adapter-node'] = INTERNAL_ADAPTER_VERSION_RANGE
-    delete dependencies['@fictjs/adapter-static']
-    await updateAdapterConfig(configFilePath, 'node')
-    files.add(path.relative(cwd, configFilePath))
+  if (adapterFeature) {
+    const adapter = adapterFeature === 'adapter-static' ? 'static' : 'node'
+    const selected = '@fictjs/' + adapterFeature
+    const previous = adapter === 'static' ? '@fictjs/adapter-node' : '@fictjs/adapter-static'
+    const { changed, source } = await updateAdapterConfig(configFilePath, adapter)
+    dependencies[selected] = INTERNAL_ADAPTER_VERSION_RANGE
+    delete devDependencies[selected]
+    if (!source.includes(previous)) {
+      delete dependencies[previous]
+      delete devDependencies[previous]
+    }
+    if (changed) files.add(path.relative(cwd, configFilePath))
   }
 
   if (resolvedFeatures.includes('eslint')) {
@@ -216,39 +220,60 @@ function findAdapterFeature(features: AddFeature[]): AddFeature | undefined {
   return adapter
 }
 
-async function updateAdapterConfig(configFilePath: string, adapter: 'node' | 'static'): Promise<void> {
-  const defaultSource = buildDefaultAdapterConfig(adapter)
-
+async function updateAdapterConfig(configFilePath: string, adapter: 'node' | 'static') {
   if (!existsSync(configFilePath)) {
-    await writeFile(configFilePath, defaultSource)
-    return
+    const source = buildDefaultAdapterConfig(adapter)
+    await writeFile(configFilePath, source)
+    return { changed: true, source }
   }
 
   const source = await fs.readFile(configFilePath, 'utf8')
-  if (!source.includes('defineConfig(')) {
-    throw new Error(
-      `[fict-kit] Could not safely update ${configFilePath}. Please set adapter manually in your config.`,
-    )
+  const ast = parseConfigAst(source, configFilePath)
+  const { config, property } = resolveAdapterProperty(ast, configFilePath)
+  const adapterPackage = '@fictjs/adapter-' + adapter
+  const declaration = ast.program.body.find(
+    (node): node is t.ImportDeclaration =>
+      t.isImportDeclaration(node) &&
+      node.importKind !== 'type' &&
+      node.source.value === adapterPackage,
+  )
+  const existing = declaration?.specifiers.find(specifier => t.isImportDefaultSpecifier(specifier))
+  let name = existing?.local.name ?? (adapter === 'static' ? 'staticAdapter' : 'node')
+
+  if (
+    existing &&
+    property &&
+    t.isCallExpression(property.value) &&
+    t.isIdentifier(property.value.callee, { name })
+  ) {
+    // Re-applying the same adapter must preserve the user's options.
+    return { changed: false, source }
   }
 
-  const adapterImport =
-    adapter === 'static'
-      ? "import staticAdapter from '@fictjs/adapter-static'"
-      : "import node from '@fictjs/adapter-node'"
-  const adapterCall = adapter === 'static' ? 'staticAdapter()' : 'node()'
-  const adapterPackage = adapter === 'static' ? '@fictjs/adapter-static' : '@fictjs/adapter-node'
-
-  const withAdapterImport = source.includes(adapterPackage)
-    ? source
-    : `${adapterImport}\n${source}`.replace(/\n{3,}/g, '\n\n')
-  const withAdapterProperty = rewriteDefineConfigAdapter(
-    withAdapterImport,
-    adapterCall,
-    configFilePath,
-  )
-  const normalizedImports = removeUnusedAdapterImports(withAdapterProperty, configFilePath)
-
-  await writeFile(configFilePath, normalizeTrailingNewline(normalizedImports))
+  if (!existing) {
+    traverse(ast, {
+      Program({ scope }) {
+        if (scope.hasBinding(name) || scope.hasGlobal(name)) {
+          name = scope.generateUidIdentifier(name).name
+        }
+      },
+    })
+  }
+  const call = name + '()'
+  let next: string
+  if (!property) {
+    next = insertTopLevelAdapterProperty(source, config, call, configFilePath)
+  } else {
+    const { start, end } = property.value
+    if (start == null || end == null) throw unsafeConfig(configFilePath)
+    next = replaceRange(source, start, end, property.shorthand ? 'adapter: ' + call : call)
+  }
+  if (!existing) {
+    next = `import ${name} from '${adapterPackage}'\n${next}`
+  }
+  next = normalizeTrailingNewline(removeUnusedAdapterImports(next, configFilePath))
+  await writeFile(configFilePath, next)
+  return { changed: true, source: next }
 }
 
 function buildDefaultAdapterConfig(adapter: 'node' | 'static'): string {
@@ -303,25 +328,6 @@ function sortKeys<T extends Record<string, string>>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))) as T
 }
 
-function rewriteDefineConfigAdapter(source: string, adapterCall: string, configFilePath: string): string {
-  const objectExpression = resolveDefineConfigObjectExpression(source, configFilePath)
-  const adapterProperty = findTopLevelAdapterProperty(objectExpression.properties)
-
-  if (!adapterProperty) {
-    return insertTopLevelAdapterProperty(source, objectExpression, adapterCall, configFilePath)
-  }
-
-  const valueStart = adapterProperty.value.start
-  const valueEnd = adapterProperty.value.end
-  if (valueStart == null || valueEnd == null) {
-    throw new Error(
-      `[fict-kit] Could not safely update ${configFilePath}. Please set adapter manually in your config.`,
-    )
-  }
-
-  return replaceRange(source, valueStart, valueEnd, adapterCall)
-}
-
 function removeUnusedAdapterImports(source: string, configFilePath: string): string {
   const ast = parseConfigAst(source, configFilePath)
   const removableRanges: { start: number; end: number }[] = []
@@ -338,7 +344,8 @@ function removeUnusedAdapterImports(source: string, configFilePath: string): str
         const defaultSpecifier = statementPath.node.specifiers.find(specifier =>
           t.isImportDefaultSpecifier(specifier),
         )
-        if (!defaultSpecifier) continue
+        // A combined declaration may also import live named exports.
+        if (!defaultSpecifier || statementPath.node.specifiers.length !== 1) continue
         const binding = statementPath.scope.getBinding(defaultSpecifier.local.name)
         if (!binding?.referenced) {
           const start = statementPath.node.start
@@ -359,32 +366,52 @@ function removeUnusedAdapterImports(source: string, configFilePath: string): str
   return removeSourceRanges(source, removableRanges)
 }
 
-function resolveDefineConfigObjectExpression(source: string, configFilePath: string): t.ObjectExpression {
-  const ast = parseConfigAst(source, configFilePath)
+function unsafeConfig(file: string): Error {
+  return new Error(
+    `[fict-kit] Could not safely update ${file}. Please set adapter manually in your config.`,
+  )
+}
 
-  let resolved: t.ObjectExpression | undefined
-  traverse(ast, {
-    CallExpression(callPath) {
-      if (!t.isIdentifier(callPath.node.callee, { name: 'defineConfig' })) return
-      const firstArg = callPath.node.arguments[0]
-      if (!t.isObjectExpression(firstArg)) return
-      resolved = firstArg
-      callPath.stop()
-    },
-  })
-
-  if (!resolved) {
-    throw new Error(
-      `[fict-kit] Could not safely update ${configFilePath}. Please set adapter manually in your config.`,
-    )
+function resolveAdapterProperty(ast: t.File, configFilePath: string) {
+  const exported = ast.program.body.find(node => t.isExportDefaultDeclaration(node))?.declaration
+  if (!t.isCallExpression(exported) || !t.isIdentifier(exported.callee)) {
+    throw unsafeConfig(configFilePath)
   }
+  const callee = exported.callee.name
+  const isKitConfig = ast.program.body.some(
+    node =>
+      t.isImportDeclaration(node) &&
+      ['@fictjs/kit/config', '@fictjs/kit'].includes(node.source.value) &&
+      node.specifiers.some(
+        specifier =>
+          t.isImportSpecifier(specifier) &&
+          t.isIdentifier(specifier.imported, { name: 'defineConfig' }) &&
+          specifier.local.name === callee,
+      ),
+  )
+  const config = exported.arguments[0]
+  if (!isKitConfig || !t.isObjectExpression(config)) throw unsafeConfig(configFilePath)
 
-  return resolved
+  // Do not guess which property wins when other keys can override the adapter.
+  let found: t.ObjectProperty | undefined
+  for (const property of config.properties) {
+    if (t.isSpreadElement(property) || property.computed) throw unsafeConfig(configFilePath)
+    if (
+      t.isIdentifier(property.key, { name: 'adapter' }) ||
+      t.isStringLiteral(property.key, { value: 'adapter' })
+    ) {
+      if (found || !t.isObjectProperty(property)) throw unsafeConfig(configFilePath)
+      found = property
+    }
+  }
+  return { config, property: found }
 }
 
 function parseConfigAst(source: string, configFilePath: string): t.File {
   const ast = parseSync(source, {
     sourceType: 'module',
+    babelrc: false,
+    configFile: false,
     filename: configFilePath,
     parserOpts: {
       plugins: ['typescript'],
@@ -398,25 +425,6 @@ function parseConfigAst(source: string, configFilePath: string): t.File {
   }
 
   return ast
-}
-
-function findTopLevelAdapterProperty(
-  properties: (t.ObjectMethod | t.ObjectProperty | t.SpreadElement)[],
-): t.ObjectProperty | undefined {
-  for (const property of properties) {
-    if (!t.isObjectProperty(property)) continue
-    if (property.computed) continue
-
-    const key = property.key
-    if (t.isIdentifier(key, { name: 'adapter' })) {
-      return property
-    }
-    if (t.isStringLiteral(key, { value: 'adapter' })) {
-      return property
-    }
-  }
-
-  return undefined
 }
 
 function insertTopLevelAdapterProperty(
@@ -448,7 +456,9 @@ function insertTopLevelAdapterProperty(
   const lineStart = source.lastIndexOf('\n', firstStart) + 1
   const indent = source.slice(lineStart, firstStart) || '  '
   if (lineStart > insertPos) {
-    return `${source.slice(0, insertPos)}\n${indent}adapter: ${adapterCall},${source.slice(insertPos)}`
+    return `${source.slice(0, insertPos)}\n${indent}adapter: ${adapterCall},${source.slice(
+      insertPos,
+    )}`
   }
 
   return `${source.slice(0, insertPos)} adapter: ${adapterCall},${source.slice(insertPos)}`
@@ -473,5 +483,5 @@ function removeSourceRanges(source: string, ranges: { start: number; end: number
     next = `${next.slice(0, range.start)}${next.slice(end)}`
   }
 
-  return next.replace(/\n{3,}/g, '\n\n')
+  return next
 }

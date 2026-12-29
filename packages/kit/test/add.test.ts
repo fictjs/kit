@@ -86,6 +86,47 @@ describe('addFeatures', () => {
     expect(config).toContain('adapter: staticAdapter()')
   })
 
+  it('uses the imported alias in the exported config and preserves existing options', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-add-'))
+    dirs.push(root)
+    const config = path.join(root, 'fict.config.mts')
+    const initial = [
+      "import site from '@fictjs/adapter-static'",
+      "import { defineConfig as configure } from '@fictjs/kit/config'",
+      "const presets = configure({ appRoot: 'base' })",
+      "export default configure({ adapter: site({ outDir: 'www' }) })",
+    ].join('\n')
+    await writeFixture(root, { 'package.json': '{}', 'fict.config.mts': initial })
+    await addFeatures({ cwd: root, features: ['static'] })
+    expect(await fs.readFile(config, 'utf8')).toBe(initial)
+    expect(await fs.readdir(root)).not.toContain('fict.config.ts')
+    await addFeatures({ cwd: root, features: ['node'] })
+    const next = await fs.readFile(config, 'utf8')
+    expect(next).toContain("const presets = configure({ appRoot: 'base' })")
+    expect(next).toContain('export default configure({ adapter: node() })')
+  })
+
+  it('uses a distinct local name and retains dependencies referenced by other config keys', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-add-'))
+    dirs.push(root)
+    await writeFixture(root, {
+      'package.json': JSON.stringify({ dependencies: { '@fictjs/adapter-node': 'workspace:*' } }),
+      'fict.config.ts': [
+        "import { defineConfig } from '@fictjs/kit/config'",
+        "import node from '@fictjs/adapter-node'",
+        "const staticAdapter = 'other'",
+        'export default defineConfig({ compiler: { fallback: node(), staticAdapter }, adapter: node() })',
+      ].join('\n'),
+    })
+
+    await addFeatures({ cwd: root, features: ['static'] })
+    const next = await fs.readFile(path.join(root, 'fict.config.ts'), 'utf8')
+    expect(next).toContain("import _staticAdapter from '@fictjs/adapter-static'")
+    expect(next).toContain('adapter: _staticAdapter()')
+    const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+    expect(pkg.dependencies['@fictjs/adapter-node']).toBe('workspace:*')
+  })
+
   it('adds tailwind playwright eslint and vitest scaffolding', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-add-'))
     dirs.push(root)
