@@ -9,28 +9,12 @@ export const VIRTUAL_ROUTES_SERVER = 'virtual:fict-kit/routes.server'
 export const VIRTUAL_ENTRY_CLIENT = 'virtual:fict-kit/entry-client'
 export const VIRTUAL_ENTRY_SERVER = 'virtual:fict-kit/entry-server'
 
-export interface PickPlan {
-  client: string[]
-  server: string[]
-}
-
-export function getDefaultPickPlan(): PickPlan {
-  return {
-    client: ['default', 'route', '$css'],
-    server: ['default', 'route', 'load', 'action', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  }
-}
-
 export function generateRoutesModuleCode(args: {
   routes: RouteRecord[]
   root: string
-  target: 'client' | 'server'
-  pickPlan?: PickPlan
 }): string {
-  const picks = (args.pickPlan ?? getDefaultPickPlan())[args.target]
-
   const items = args.routes.map(route => {
-    const moduleId = buildPickModuleId(route.file, args.root, picks)
+    const moduleId = toViteImportPath(route.file, args.root)
 
     return `{
       id: ${JSON.stringify(route.id)},
@@ -93,12 +77,6 @@ export function render(input) {
   )
 }
 `
-}
-
-export function buildPickModuleId(file: string, root: string, picks: string[]): string {
-  const importPath = toViteImportPath(file, root)
-  const query = picks.map(pick => `pick=${encodeURIComponent(pick)}`).join('&')
-  return `${importPath}?${query}`
 }
 
 export function toViteImportPath(file: string, root: string): string {

@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { generateEntryServerCode, generateRoutesModuleCode } from '../src/core/routes/virtual-modules'
 
 describe('generateRoutesModuleCode', () => {
-  it('creates import code with pick query', () => {
+  it('keeps canonical imports for the Fict compiler', () => {
     const code = generateRoutesModuleCode({
       root: '/repo',
-      target: 'client',
       routes: [
         {
           id: 'users/[id]',
@@ -21,8 +20,7 @@ describe('generateRoutesModuleCode', () => {
       ],
     })
 
-    expect(code).toContain('pick=default')
-    expect(code).toContain('/src/routes/users/[id].tsx')
+    expect(code).toContain('import("/src/routes/users/[id].tsx")')
     expect(code).toContain('id: "users/[id]"')
   })
 

@@ -14,11 +14,9 @@ import {
   VIRTUAL_ENTRY_SERVER,
   VIRTUAL_ROUTES_CLIENT,
   VIRTUAL_ROUTES_SERVER,
-  buildPickModuleId,
   generateEntryClientCode,
   generateEntryServerCode,
   generateRoutesModuleCode,
-  getDefaultPickPlan,
   toViteImportPath,
 } from '../core/routes/virtual-modules'
 import type { RouteModuleExports } from '../router'
@@ -39,12 +37,11 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
   let root = process.cwd()
   let routes: RouteRecord[] = []
   let kitConfig: ResolvedFictKitConfig | undefined
-  let clientRoutesModule = 'export default []'
-  let serverRoutesModule = 'export default []'
+  let routesModule = 'export default []'
   let entryClientModule = 'export {}'
   let entryServerModule = 'export {}'
 
-  const pickPlan = getDefaultPickPlan()
+  const routeFiles = new Set<string>()
 
   const ensureKitConfig = async (cwd: string): Promise<ResolvedFictKitConfig> => {
     if (!kitConfig || kitConfig.root !== cwd) {
@@ -62,18 +59,9 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
     assertNoRouteErrors(result.diagnostics)
 
     routes = result.routes
-    clientRoutesModule = generateRoutesModuleCode({
-      routes,
-      root,
-      target: 'client',
-      pickPlan,
-    })
-    serverRoutesModule = generateRoutesModuleCode({
-      routes,
-      root,
-      target: 'server',
-      pickPlan,
-    })
+    routeFiles.clear()
+    for (const route of routes) routeFiles.add(normalizeSlashes(route.file))
+    routesModule = generateRoutesModuleCode({ routes, root })
     entryClientModule = generateEntryClientCode(kitConfig.resumability)
     const hooksFile = await resolveHooksFile(kitConfig.appRoot)
     const hooksModuleId = hooksFile ? toViteImportPath(hooksFile, root) : undefined
@@ -124,7 +112,7 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
 
         const handlerOptions: HandlerOptions = {
           mode: 'dev',
-          routes: createDevServerRouteEntries(server, routes, root, pickPlan.server),
+          routes: createDevServerRouteEntries(server, routes, root),
           getTemplate: async url => {
             const templatePath = path.resolve(root, 'index.html')
             const template = await fs.readFile(templatePath, 'utf8')
@@ -193,8 +181,8 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
     },
     load(id) {
       const virtualId = resolveKnownVirtualId(id)
-      if (virtualId === VIRTUAL_ROUTES_CLIENT) return clientRoutesModule
-      if (virtualId === VIRTUAL_ROUTES_SERVER) return serverRoutesModule
+      if (virtualId === VIRTUAL_ROUTES_CLIENT) return routesModule
+      if (virtualId === VIRTUAL_ROUTES_SERVER) return routesModule
       if (virtualId === VIRTUAL_ENTRY_CLIENT) return entryClientModule
       if (virtualId === VIRTUAL_ENTRY_SERVER) return entryServerModule
       return null
@@ -203,7 +191,7 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
 
   return [
     corePlugin,
-    kitTreeShake(),
+    kitTreeShake(routeFiles),
     fict({
       ...(options.compiler ?? {}),
       resumable: options.resumable ?? true,
@@ -215,10 +203,9 @@ function createDevServerRouteEntries(
   server: ViteDevServer,
   routes: RouteRecord[],
   root: string,
-  serverPicks: string[],
 ): ServerRouteEntry[] {
   return routes.map(route => {
-    const moduleId = buildPickModuleId(route.file, root, serverPicks)
+    const moduleId = toViteImportPath(route.file, root)
     return {
       id: route.id,
       path: route.routePath,

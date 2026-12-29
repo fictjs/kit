@@ -1,10 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import path from 'node:path'
-
 import type * as Babel from '@babel/core'
 import type { NodePath, PluginObj, PluginPass } from '@babel/core'
 import type { Binding } from '@babel/traverse'
-import type { Plugin, ViteDevServer } from 'vite'
+import type { Plugin } from 'vite'
 
 type State = Omit<PluginPass, 'opts'> & {
   opts: { pick: string[] }
@@ -249,84 +247,31 @@ function treeShakeTransform({ types: t }: typeof Babel): PluginObj<State> {
   }
 }
 
-export function kitTreeShake(): Plugin {
-  const cache = new Map<string, Map<string, string>>()
-  let devServer: ViteDevServer | undefined
-
-  async function transformPickVariant(id: string, code: string) {
-    const [, queryString = ''] = id.split('?')
-    const query = new URLSearchParams(queryString)
-    if (!query.has('pick')) {
-      return null
-    }
-
-    const babel = await import('@babel/core')
-    return babel.transformAsync(code, {
-      plugins: [[treeShakeTransform, { pick: query.getAll('pick') }]],
-      parserOpts: {
-        plugins: ['jsx', 'typescript'],
-      },
-      filename: path.basename(id),
-      sourceMaps: true,
-      ast: false,
-      configFile: false,
-      babelrc: false,
-      sourceFileName: id,
-    })
-  }
-
+// Fict only compiles source modules. Keep their canonical IDs and select the
+// client exports before the compiler runs, using Vite's per-environment graph.
+export function kitTreeShake(routeFiles: ReadonlySet<string>): Plugin {
   return {
     name: 'fict-kit:tree-shake',
     enforce: 'pre',
-    configureServer(server) {
-      devServer = server
-    },
-    async handleHotUpdate(context) {
-      const fileCache = cache.get(context.file)
-      if (!fileCache || fileCache.size === 0 || !devServer) {
+    async transform(code, id, options) {
+      if (options?.ssr) return
+      const [filename, query] = id.split('?')
+      if (!filename || !routeFiles.has(filename)) return
+      if (query && [...new URLSearchParams(query).keys()].some(key => !['import', 't', 'v'].includes(key))) {
         return
       }
 
-      const modules = []
-      const nextCode = await context.read()
-
-      for (const [variantId, previousCode] of fileCache.entries()) {
-        const transformed = await transformPickVariant(variantId, nextCode)
-        if (!transformed?.code) continue
-
-        if (transformed.code !== previousCode) {
-          const mod = devServer.moduleGraph.getModuleById(variantId)
-          if (mod) modules.push(mod)
-        }
-
-        fileCache.set(variantId, transformed.code)
-      }
-
-      return modules
-    },
-    async transform(code, id) {
-      const [filePath, queryString = ''] = id.split('?')
-      if (!filePath) return
-
-      const query = new URLSearchParams(queryString)
-      if (!query.has('pick')) return
-
-      const ext = path.extname(filePath)
-      if (!['.js', '.jsx', '.ts', '.tsx'].includes(ext)) {
-        return
-      }
-
-      const transformed = await transformPickVariant(id, code)
-      if (!transformed?.code) return
-
-      const fileCache = cache.get(filePath) ?? new Map<string, string>()
-      fileCache.set(id, transformed.code)
-      cache.set(filePath, fileCache)
-
-      return {
-        code: transformed.code,
-        map: transformed.map,
-      }
+      const babel = await import('@babel/core')
+      const result = await babel.transformAsync(code, {
+        plugins: [[treeShakeTransform, { pick: ['default', 'route', '$css'] }]],
+        parserOpts: { plugins: ['jsx', 'typescript'] },
+        filename,
+        sourceMaps: true,
+        configFile: false,
+        babelrc: false,
+      })
+      if (result?.code == null) return
+      return { code: result.code, map: result.map }
     },
   }
 }
