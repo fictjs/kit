@@ -10,6 +10,7 @@ import packageJson from '../package.json'
 
 import { addFeatures } from './add'
 import { loadConfig, resolveBuildFiles, type ResolvedFictKitConfig } from './config'
+import { selectRenderMode } from './core/routes/preview'
 import { assertNoRouteErrors, scanRoutes } from './core/routes/scan'
 import { collectDoctorReport, formatDoctorReport } from './doctor'
 import { fictKit, type FictKitPluginOptions } from './plugin/fict-kit'
@@ -96,7 +97,7 @@ export function runCli(argv: string[] = process.argv): void {
 
 async function runDev(options: ServerCliOptions): Promise<void> {
   const cwd = process.cwd()
-  const resolved = await loadConfig(cwd, options.config)
+  const resolved = await selectRenderMode(await loadConfig(cwd, options.config))
   const plugins = fictKit(toPluginOptions(options.config, resolved))
   const serverOptions: NonNullable<Parameters<typeof createServer>[0]>['server'] = {}
   if (options.host) serverOptions.host = options.host
@@ -121,7 +122,7 @@ async function runDev(options: ServerCliOptions): Promise<void> {
 
 async function runBuild(options: CommonCliOptions): Promise<void> {
   const cwd = process.cwd()
-  const resolved = await loadConfig(cwd, options.config)
+  const resolved = await selectRenderMode(await loadConfig(cwd, options.config))
   const pluginOptions = toPluginOptions(options.config, resolved)
   const { clientDir: clientOutDir, serverDir: serverOutDir } = resolveBuildFiles(resolved)
 
@@ -168,7 +169,7 @@ async function runBuild(options: CommonCliOptions): Promise<void> {
 
 async function runPreview(options: ServerCliOptions): Promise<void> {
   const cwd = process.cwd()
-  const resolved = await loadConfig(cwd, options.config)
+  const resolved = await selectRenderMode(await loadConfig(cwd, options.config))
   const host = options.host ?? process.env.HOST
   const port = options.port ? toNumber(options.port) : undefined
 
@@ -222,7 +223,7 @@ async function runSync(options: CommonCliOptions): Promise<void> {
 
 async function runInspect(options: CommonCliOptions): Promise<void> {
   const cwd = process.cwd()
-  const resolved = await loadConfig(cwd, options.config)
+  const resolved = await selectRenderMode(await loadConfig(cwd, options.config))
   const scan = await scanRoutes({ routesDir: resolved.routesDir })
   const doctorOptions: { cwd: string; configFile?: string } = { cwd }
   if (options.config !== undefined) {

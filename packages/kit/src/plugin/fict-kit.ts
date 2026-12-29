@@ -216,7 +216,7 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
 
   return [
     corePlugin,
-    kitTreeShake(routeFiles),
+    kitTreeShake(routeFiles, resumable),
     fict({
       ...(options.compiler ?? {}),
       resumable,

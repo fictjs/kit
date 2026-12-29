@@ -31,6 +31,22 @@ describe('client route exports', () => {
     expect(code).toContain('export { route }')
   })
 
+  it('rejects client-only routes added after Preview compilation starts', async () => {
+    for (const source of [
+      'export const route = { ssr: false }',
+      'export const route = { ...options }',
+      'export const route = getMetadata()',
+      "export { metadata as route } from './config'",
+    ]) {
+      await expect(transformClientRoute(source, 'page.tsx', true)).rejects.toThrow(
+        'Preview requires SSR on every page',
+      )
+    }
+    await expect(
+      transformClientRoute('export const route = { prerender: true }', 'page.tsx', true),
+    ).resolves.toBeDefined()
+  })
+
   it('handles single declarators, cycles and API-only routes', async () => {
     expect(await transform('export const GET = () => "server"')).toBe('')
     const code = await transform(`

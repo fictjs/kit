@@ -2,6 +2,8 @@ import type { NodePath, PluginObj } from '@babel/core'
 import * as t from '@babel/types'
 import type { Plugin } from 'vite'
 
+import { supportsPreview } from '../routes/preview'
+
 const serverExports = new Set([
   'load',
   'action',
@@ -107,10 +109,23 @@ function stripRouteExports(program: NodePath<t.Program>): void {
 
 const treeShakeTransform: PluginObj = { visitor: { Program: stripRouteExports } }
 
-export async function transformClientRoute(code: string, filename: string) {
+const previewTransform: PluginObj = {
+  visitor: {
+    Program(program) {
+      if (!supportsPreview(program.node)) {
+        throw program.buildCodeFrameError(
+          '[fict-kit] Preview requires SSR on every page. Disable resumable or restart fict-kit to select standard hydration.',
+        )
+      }
+      stripRouteExports(program)
+    },
+  },
+}
+
+export async function transformClientRoute(code: string, filename: string, resumable = false) {
   const babel = await import('@babel/core')
   const result = await babel.transformAsync(code, {
-    plugins: [treeShakeTransform],
+    plugins: [resumable ? previewTransform : treeShakeTransform],
     parserOpts: { plugins: ['jsx', 'typescript'] },
     filename,
     sourceMaps: true,
@@ -122,7 +137,7 @@ export async function transformClientRoute(code: string, filename: string) {
 }
 
 // Keep canonical IDs so Fict compiles the result in Vite's client graph.
-export function kitTreeShake(routeFiles: ReadonlySet<string>): Plugin {
+export function kitTreeShake(routeFiles: ReadonlySet<string>, resumable = false): Plugin {
   return {
     name: 'fict-kit:tree-shake',
     enforce: 'pre',
@@ -136,7 +151,7 @@ export function kitTreeShake(routeFiles: ReadonlySet<string>): Plugin {
       ) {
         return
       }
-      return transformClientRoute(code, filename)
+      return transformClientRoute(code, filename, resumable)
     },
   }
 }
