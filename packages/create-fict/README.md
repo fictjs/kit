@@ -36,7 +36,7 @@ Options:
   --tailwind            Include Tailwind CSS setup (default: false)
   --playwright          Include Playwright e2e setup (default: false)
   --force               Overwrite target directory if it exists
-  --yes                 Skip confirmations and use defaults
+  --yes                 Use defaults and preserve non-empty directories
 ```
 
 ## Examples

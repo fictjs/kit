@@ -124,7 +124,7 @@ describe('create-fict', () => {
     ).rejects.toThrow('Invalid adapter "foo"')
   })
 
-  it('throws when target is non-empty without force/yes', async () => {
+  it('preserves existing files for defaults and --yes', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'create-fict-'))
     dirs.push(root)
 
@@ -135,9 +135,28 @@ describe('create-fict', () => {
     await expect(scaffoldProject(targetDir, { template: 'minimal' })).rejects.toThrow(
       'Target directory is not empty',
     )
+    await expect(scaffoldProject(targetDir, { yes: true })).rejects.toThrow('Use --force')
+    await expect(scaffoldProject(targetDir, { force: true, adapter: 'bad' as 'node' })).rejects.toThrow(
+      'Invalid adapter',
+    )
+    await expect(scaffoldProject(targetDir, { force: true, template: '..' })).rejects.toThrow(
+      'Unknown template',
+    )
+    expect(await fs.readFile(path.join(targetDir, 'keep.txt'), 'utf8')).toBe('keep')
   })
 
-  it('overwrites non-empty directory with --yes', async () => {
+  it('does not follow symlink targets, even with --force', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'create-fict-'))
+    dirs.push(root)
+    const real = path.join(root, 'project')
+    const link = path.join(root, 'link')
+    await fs.mkdir(real)
+    await fs.symlink(real, link, 'dir')
+    await expect(scaffoldProject(link, { force: true })).rejects.toThrow('symlink')
+    expect(await fs.readdir(real)).toEqual([])
+  })
+
+  it('overwrites non-empty directory with explicit --force', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'create-fict-'))
     dirs.push(root)
 
@@ -145,7 +164,7 @@ describe('create-fict', () => {
     await fs.mkdir(targetDir, { recursive: true })
     await fs.writeFile(path.join(targetDir, 'old.txt'), 'old')
 
-    await scaffoldProject(targetDir, { template: 'minimal', yes: true })
+    await scaffoldProject(targetDir, { template: 'minimal', yes: true, force: true })
 
     await expect(fs.stat(path.join(targetDir, 'old.txt'))).rejects.toThrow()
     await expect(fs.stat(path.join(targetDir, 'src/entry-client.ts'))).resolves.toBeDefined()

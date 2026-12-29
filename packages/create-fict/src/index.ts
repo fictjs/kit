@@ -97,12 +97,19 @@ export async function scaffoldProject(
   const templateName = options.template ?? 'minimal'
   const templateDir = resolveTemplateDir(templateName)
 
+  const features = normalizeFeatureOptions(options)
   const existing = await readDirSafe(targetDir)
   if (existing.length > 0) {
+    const realTarget = await fs.realpath(targetDir)
+    const cwd = await fs.realpath(process.cwd())
+    if (isInside(realTarget, cwd) || isInside(realTarget, templateDir)) {
+      throw new Error(`[create-fict] Refusing to remove a working or template directory: ${targetDir}`)
+    }
+
     const canOverwrite = await shouldOverwriteDirectory(targetDir, options)
     if (!canOverwrite) {
       throw new Error(
-        `[create-fict] Target directory is not empty: ${targetDir}. Use --force or --yes to overwrite.`,
+        `[create-fict] Target directory is not empty: ${targetDir}. Use --force to overwrite.`,
       )
     }
 
@@ -121,7 +128,6 @@ export async function scaffoldProject(
   packageJson.name = normalizePackageName(path.basename(targetDir))
   await fs.writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
 
-  const features = normalizeFeatureOptions(options)
   await applyFeatureSelections(targetDir, features)
 
   return { targetDir, templateDir }
@@ -132,7 +138,7 @@ function resolveTemplateDir(templateName: string): string {
   const packageRoot = path.resolve(path.dirname(currentFile), '..')
   const templateDir = path.join(packageRoot, 'templates', templateName)
 
-  if (!existsSync(templateDir)) {
+  if (templateName !== 'minimal' || !existsSync(templateDir)) {
     throw new Error(`[create-fict] Unknown template "${templateName}".`)
   }
 
@@ -155,11 +161,8 @@ async function shouldOverwriteDirectory(
   targetDir: string,
   options: CreateFictOptions,
 ): Promise<boolean> {
-  if (options.force || options.yes) {
-    return true
-  }
-
-  if (!input.isTTY || !output.isTTY) {
+  if (options.force) return true
+  if (options.yes || !input.isTTY || !output.isTTY) {
     return false
   }
 
@@ -191,11 +194,21 @@ async function copyDirectory(from: string, to: string): Promise<void> {
   }
 }
 
+function isInside(parent: string, child: string): boolean {
+  const relative = path.relative(parent, child)
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
 async function readDirSafe(targetDir: string): Promise<string[]> {
   try {
+    const target = await fs.lstat(targetDir)
+    if (!target.isDirectory()) {
+      throw new Error(`[create-fict] Expected a directory, not a file or symlink: ${targetDir}`)
+    }
     return await fs.readdir(targetDir)
-  } catch {
-    return []
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
   }
 }
 
