@@ -5,7 +5,7 @@ import { useRouteData } from '@fictjs/kit/router'
 export async function load() {
   return {
     title: 'Fict Kit',
-    description: 'SSR + resumability + file-based routing',
+    description: 'SSR + hydration + file-based routing',
   }
 }
 

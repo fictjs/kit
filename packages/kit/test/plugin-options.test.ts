@@ -30,12 +30,14 @@ describe('fictKit options passthrough', () => {
     })
   })
 
-  it('defaults resumable to true', () => {
+  it('uses stable hydration unless Preview is explicitly enabled', () => {
     fictKit()
 
     expect(fictSpy).toHaveBeenCalledTimes(1)
     expect(fictSpy).toHaveBeenCalledWith({
-      resumable: true,
+      resumable: false,
     })
+    fictKit({ resumable: true })
+    expect(fictSpy).toHaveBeenLastCalledWith({ resumable: true })
   })
 })

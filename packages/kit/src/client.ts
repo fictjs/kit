@@ -26,7 +26,7 @@ export async function setupClientRuntime(options: ClientRuntimeOptions = {}): Pr
   const snapshot = doc.getElementById(options.snapshotScriptId ?? '__FICT_SNAPSHOT__')
   if (options.routes && app && !snapshot) {
     const { mountFileRoutes } = await import('./router')
-    mountFileRoutes(app, options.routes)
+    await mountFileRoutes(app, options.routes)
     return
   }
 

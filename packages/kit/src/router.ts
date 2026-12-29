@@ -9,10 +9,22 @@ import {
   type RouteDefinition,
   type RouteMatch,
 } from '@fictjs/router'
-import { createContext, render, useContext, type Component, type FictNode } from '@fictjs/runtime'
+import {
+  createContext,
+  hydrate,
+  render,
+  useContext,
+  type Component,
+  type FictNode,
+} from '@fictjs/runtime'
 import { jsx } from '@fictjs/runtime/jsx-runtime'
 
-import { readRoutePayload, serializeRoutePayload } from './route-payload'
+import {
+  payloadId,
+  readRoutePayload,
+  serializeRoutePayload,
+  type RoutePayload,
+} from './route-payload'
 
 export interface RouteMeta {
   ssr?: boolean
@@ -96,8 +108,13 @@ export function createFileRoutes(
   })
 }
 
-export function mountFileRoutes(container: HTMLElement, routes: FileRouteEntry[]) {
-  return render(() => jsx(FileRoutes, { routes }), container)
+export async function mountFileRoutes(container: HTMLElement, routes: FileRouteEntry[]) {
+  const payload = readRoutePayload(container.ownerDocument)
+  if (!payload) return render(() => jsx(FileRoutes, { routes }), container)
+
+  const view = await createHydrationView(routes, payload)
+  container.ownerDocument.getElementById(payloadId)?.remove()
+  return hydrate(view, container)
 }
 
 export function FileRoutes(props: FileRoutesProps): FictNode {
@@ -116,10 +133,53 @@ export function FileRoutes(props: FileRoutesProps): FictNode {
 
 export { serializeRoutePayload }
 
-const ServerRouteData = createContext<{ data: unknown } | undefined>(undefined)
+const PageData = createContext<{ data: unknown } | undefined>(undefined)
 
-// Server renders are synchronous. Resolve only the matched components before
-// opening an SSR session and reuse the exact data loaded for this request.
+// Resolve the first component and its data on both sides before synchronously
+// claiming the DOM. Subsequent navigations use the normal client route loaders.
+export async function createHydrationView(
+  routes: FileRouteEntry[],
+  payload: RoutePayload,
+  url?: string,
+): Promise<() => FictNode> {
+  const route = routes.find(entry => entry.id === payload.id)
+  if (!route) throw new Error(`[fict-kit] Unknown initial route ${payload.id}`)
+
+  const Component = (await route.module()).default ?? MissingRouteComponent
+  const definitions = createFileRoutes(routes, {
+    initialData: new Map([[route.id, payload.data]]),
+  })
+  const initial = definitions.find(entry => entry.key === route.id)!
+  delete initial.loadingElement
+  if (url) delete initial.preload
+  let initialKey: string | undefined
+  initial.component = props => {
+    initialKey ??= props.location.key
+    const loaded = {
+      get data() {
+        return props.location.key === initialKey && props.data === undefined
+          ? payload.data
+          : props.data
+      },
+    }
+    return jsx(PageData.Provider, {
+      value: loaded,
+      children: jsx(Component, {
+        ...props,
+        get data() {
+          return loaded.data
+        },
+      }),
+    })
+  }
+  const { Router } = createRouter(
+    definitions,
+    url ? { history: createStaticHistory(url) } : undefined,
+  )
+  return () => jsx(Router, {})
+}
+
+// Preview snapshots need a flat serializable page boundary.
 export async function createServerRouter(
   routes: FileRouteEntry[],
   matches: RouteMatch[],
@@ -138,7 +198,7 @@ export async function createServerRouter(
   // The generic route outlet owns an async preload and reactive children that
   // cannot be serialized in a Preview snapshot. Kit has flat file routes.
   const Page = () =>
-    jsx(ServerRouteData.Provider, {
+    jsx(PageData.Provider, {
       value: { data },
       children: jsx(Component, { params: match.params, location: history.location, data }),
     })
@@ -147,10 +207,10 @@ export async function createServerRouter(
 }
 
 export function useRouteData<T = unknown>(): () => T | undefined {
-  const server = useContext(ServerRouteData)
+  const page = useContext(PageData)
   const current = useRouterRouteData<T>()
   const route = useRoute()
-  if (server) return () => server.data as T | undefined
+  if (page) return () => page.data as T | undefined
 
   // A Preview event may resume the page without replaying its provider.
   if (!route.match() && typeof document !== 'undefined') {
@@ -167,7 +227,9 @@ interface FetchRouteDataOptions {
 }
 
 async function fetchRouteData(options: FetchRouteDataOptions): Promise<unknown> {
-  const requestUrl = `${options.dataEndpoint}/${encodeURIComponent(options.routeId)}?url=${encodeURIComponent(options.url)}`
+  const requestUrl = `${options.dataEndpoint}/${encodeURIComponent(
+    options.routeId,
+  )}?url=${encodeURIComponent(options.url)}`
   const response = await fetch(requestUrl, {
     headers: {
       accept: 'application/json',
@@ -190,7 +252,9 @@ async function fetchRouteData(options: FetchRouteDataOptions): Promise<unknown> 
   return payload.data
 }
 
-function normalizeInitialData(input?: Map<string, unknown> | Record<string, unknown>): Map<string, unknown> {
+function normalizeInitialData(
+  input?: Map<string, unknown> | Record<string, unknown>,
+): Map<string, unknown> {
   if (!input) return new Map<string, unknown>()
   if (input instanceof Map) return input
   return new Map<string, unknown>(Object.entries(input))
@@ -202,6 +266,8 @@ function MissingRouteComponent(props: RouteComponentProps): FictNode {
   })
 }
 
-export function buildLocationHref(location: Pick<Location, 'pathname' | 'search' | 'hash'>): string {
+export function buildLocationHref(
+  location: Pick<Location, 'pathname' | 'search' | 'hash'>,
+): string {
   return `${location.pathname}${location.search}${location.hash}`
 }

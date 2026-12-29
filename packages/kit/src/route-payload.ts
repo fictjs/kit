@@ -3,7 +3,7 @@ export interface RoutePayload {
   data?: unknown
 }
 
-const payloadId = '__FICT_KIT_DATA__'
+export const payloadId = '__FICT_KIT_DATA__'
 
 export function serializeRoutePayload(payload: RoutePayload): string {
   // A loader may return arbitrary text, including a closing script tag.

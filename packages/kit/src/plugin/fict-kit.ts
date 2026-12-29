@@ -34,6 +34,7 @@ export interface FictKitPluginOptions {
 }
 
 export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
+  const resumable = options.resumable ?? false
   let root = process.cwd()
   let routes: RouteRecord[] = []
   let kitConfig: ResolvedFictKitConfig | undefined
@@ -62,10 +63,10 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
     routeFiles.clear()
     for (const route of routes) routeFiles.add(normalizeSlashes(route.file))
     routesModule = generateRoutesModuleCode({ routes, root })
-    entryClientModule = generateEntryClientCode(kitConfig.resumability)
+    entryClientModule = generateEntryClientCode(kitConfig.resumability, resumable)
     const hooksFile = await resolveHooksFile(kitConfig.appRoot)
     const hooksModuleId = hooksFile ? toViteImportPath(hooksFile, root) : undefined
-    const entryServerOptions: { hooksModuleId?: string } = {}
+    const entryServerOptions: { hooksModuleId?: string; resumable: boolean } = { resumable }
     if (hooksModuleId !== undefined) {
       entryServerOptions.hooksModuleId = hooksModuleId
     }
@@ -159,7 +160,7 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
     transformIndexHtml: {
       order: 'post',
       handler(_html, { bundle }) {
-        if (!bundle) return
+        if (!bundle || !resumable) return
         const asset = bundle['fict.manifest.json']
         const manifest = asset?.type === 'asset' ? Buffer.from(asset.source).toString('utf8') : '{}'
         return [
@@ -212,7 +213,7 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
     kitTreeShake(routeFiles),
     fict({
       ...(options.compiler ?? {}),
-      resumable: options.resumable ?? true,
+      resumable,
     }),
   ]
 }

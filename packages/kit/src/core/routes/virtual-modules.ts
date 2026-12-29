@@ -9,10 +9,7 @@ export const VIRTUAL_ROUTES_SERVER = 'virtual:fict-kit/routes.server'
 export const VIRTUAL_ENTRY_CLIENT = 'virtual:fict-kit/entry-client'
 export const VIRTUAL_ENTRY_SERVER = 'virtual:fict-kit/entry-server'
 
-export function generateRoutesModuleCode(args: {
-  routes: RouteRecord[]
-  root: string
-}): string {
+export function generateRoutesModuleCode(args: { routes: RouteRecord[]; root: string }): string {
   const items = args.routes.map(route => {
     const moduleId = toViteImportPath(route.file, args.root)
 
@@ -34,7 +31,21 @@ export default routes
 `
 }
 
-export function generateEntryClientCode(resumability: ResumabilityConfig): string {
+export function generateEntryClientCode(
+  resumability: ResumabilityConfig,
+  resumable = false,
+): string {
+  if (!resumable) {
+    return `
+import { mountFileRoutes } from '@fictjs/kit/router'
+import routes from 'virtual:fict-kit/routes'
+
+const app = document.getElementById('app')
+if (!app) throw new Error('[fict-kit] Missing #app container.')
+void mountFileRoutes(app, routes)
+`
+  }
+
   const options = JSON.stringify(resumability, null, 2)
   return `
 import { setupClientRuntime } from '@fictjs/kit/client'
@@ -48,15 +59,24 @@ void setupClientRuntime({
 `
 }
 
-export function generateEntryServerCode(options: { hooksModuleId?: string } = {}): string {
+export function generateEntryServerCode(
+  options: { hooksModuleId?: string; resumable?: boolean } = {},
+): string {
+  const renderView = options.resumable
+    ? 'createServerRouter(routes, input.matches, input.routeData, url)'
+    : 'createHydrationView(routes, payload, url)'
   const hooksCode = options.hooksModuleId
-    ? `import * as hooksModule from ${JSON.stringify(options.hooksModuleId)}\n\nexport const hooks = {\n  handle: typeof hooksModule.handle === 'function' ? hooksModule.handle : undefined,\n  handleError: typeof hooksModule.handleError === 'function' ? hooksModule.handleError : undefined,\n}\n`
+    ? `import * as hooksModule from ${JSON.stringify(
+        options.hooksModuleId,
+      )}\n\nexport const hooks = {\n  handle: typeof hooksModule.handle === 'function' ? hooksModule.handle : undefined,\n  handleError: typeof hooksModule.handleError === 'function' ? hooksModule.handleError : undefined,\n}\n`
     : `export const hooks = {}\n`
 
   return `
-import { renderToString } from '@fictjs/ssr'
+import { renderToStringAsync } from '@fictjs/ssr'
 
-import { createServerRouter, serializeRoutePayload } from '@fictjs/kit/router'
+import { ${
+    options.resumable ? 'createServerRouter' : 'createHydrationView'
+  }, serializeRoutePayload } from '@fictjs/kit/router'
 import routes from 'virtual:fict-kit/routes.server'
 ${hooksCode}
 
@@ -67,14 +87,15 @@ export async function render(input) {
     ? input.url
     : input.url.pathname + input.url.search + input.url.hash
 
-  const view = await createServerRouter(routes, input.matches, input.routeData, url)
   const id = input.matches.at(-1).route.key
-  const html = renderToString(view, {
-    includeSnapshot: true,
+  const payload = { id, data: input.routeData.get(id) }
+  const view = await ${renderView}
+  const html = await renderToStringAsync(view, {
+    includeSnapshot: ${Boolean(options.resumable)},
     includeContainer: false,
     containerId: 'app',
   })
-  return html + serializeRoutePayload({ id, data: input.routeData.get(id) })
+  return html + serializeRoutePayload(payload)
 }
 `
 }

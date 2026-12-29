@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { loadConfig } from '../src/config'
+import { loadConfig, mergeConfigDefaults } from '../src/config'
 
 const dirs: string[] = []
 
@@ -14,6 +14,13 @@ afterEach(async () => {
 })
 
 describe('loadConfig', () => {
+  it('opts into Preview only for SSR builds', () => {
+    expect(mergeConfigDefaults({}).ssr.resumable).toBe(false)
+    expect(mergeConfigDefaults({ ssr: true }).ssr.resumable).toBe(false)
+    expect(mergeConfigDefaults({ ssr: { resumable: true } }).ssr.resumable).toBe(true)
+    expect(mergeConfigDefaults({ ssr: { enabled: false, resumable: true } }).ssr.resumable).toBe(false)
+  })
+
   it('throws when explicit config path does not exist', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-config-'))
     dirs.push(root)

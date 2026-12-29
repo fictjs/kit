@@ -71,7 +71,7 @@ const DEFAULT_CONFIG_PATHS = [
 const DEFAULT_SSR: SSRConfig = {
   enabled: true,
   stream: false,
-  resumable: true,
+  resumable: false,
 }
 
 const DEFAULT_RESUMABILITY: ResumabilityConfig = {
@@ -171,14 +171,14 @@ function normalizeSSRConfig(input: FictKitConfig['ssr']): SSRConfig {
     return {
       enabled: input,
       stream: false,
-      resumable: input,
+      resumable: false,
     }
   }
 
   return {
     enabled: input.enabled ?? DEFAULT_SSR.enabled,
     stream: input.stream ?? DEFAULT_SSR.stream,
-    resumable: input.resumable ?? DEFAULT_SSR.resumable,
+    resumable: input.enabled !== false && (input.resumable ?? DEFAULT_SSR.resumable),
   }
 }
 
