@@ -7,15 +7,21 @@
     "build": "fict-kit build",
     "preview": "fict-kit preview",
     "sync": "fict-kit sync",
-    "inspect": "fict-kit inspect"
+    "inspect": "fict-kit inspect",
+    "typecheck": "fict-kit sync && tsc --noEmit"
   },
   "dependencies": {
-    "fict": "^0.10.0",
+    "fict": "^0.40.0",
     "@fictjs/kit": "^0.1.0",
     "@fictjs/adapter-node": "^0.1.0",
-    "@fictjs/router": "^0.10.0"
+    "@fictjs/router": "^0.40.0",
+    "@fictjs/runtime": "^0.40.0",
+    "@fictjs/ssr": "^0.40.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "@fictjs/vite-plugin": "^0.40.0",
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
   }
 }

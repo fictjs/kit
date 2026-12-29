@@ -11,9 +11,7 @@ import packageJson from '../package.json'
 
 type AdapterChoice = 'node' | 'static'
 const ADAPTER_CHOICES: AdapterChoice[] = ['node', 'static']
-const FICT_VERSION_RANGE = '^0.10.0'
 const INTERNAL_FICTJS_VERSION_RANGE = '^0.1.0'
-const ROUTER_VERSION_RANGE = '^0.10.0'
 const ESLINT_VERSION_RANGE = '^9.39.2'
 const TYPESCRIPT_ESLINT_VERSION_RANGE = '^8.56.0'
 const ESLINT_PRETTIER_VERSION_RANGE = '^10.1.8'
@@ -308,9 +306,7 @@ async function applyFeatureSelections(targetDir: string, features: ResolvedFeatu
   scripts.sync = 'fict-kit sync'
   scripts.inspect = 'fict-kit inspect'
 
-  dependencies.fict = FICT_VERSION_RANGE
   dependencies['@fictjs/kit'] = INTERNAL_FICTJS_VERSION_RANGE
-  dependencies['@fictjs/router'] = ROUTER_VERSION_RANGE
 
   if (features.adapter === 'static') {
     dependencies['@fictjs/adapter-static'] = INTERNAL_FICTJS_VERSION_RANGE

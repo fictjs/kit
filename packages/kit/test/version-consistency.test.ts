@@ -7,11 +7,28 @@ import { describe, expect, it } from 'vitest'
 interface PackageJsonShape {
   version: string
   dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
 }
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 describe('version consistency', () => {
+  it('generates one compatible framework version for every Fict peer', async () => {
+    const kit = await readPackageJson(path.join(REPO_ROOT, 'packages/kit/package.json'))
+    const template = await readPackageJson(
+      path.join(REPO_ROOT, 'packages/create-fict/templates/minimal/package.json'),
+    )
+    const installed = { ...template.dependencies, ...template.devDependencies }
+    expect(kit.peerDependencies?.fict).toMatch(/^\^0\.\d+\.\d+$/)
+    for (const [name, range] of Object.entries(kit.peerDependencies ?? {})) {
+      if (name !== 'fict' && !name.startsWith('@fictjs/')) continue
+      expect(range).toBe(kit.peerDependencies?.fict)
+      expect(kit.devDependencies?.[name]).toBe(range)
+      expect(installed[name]).toBe(range)
+    }
+  })
+
   it('keeps internal package ranges aligned across add and create-fict', async () => {
     const kitPackage = await readPackageJson(path.join(REPO_ROOT, 'packages/kit/package.json'))
     const adapterNodePackage = await readPackageJson(

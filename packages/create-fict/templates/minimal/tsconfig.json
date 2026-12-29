@@ -7,7 +7,7 @@
     "jsx": "preserve",
     "jsxImportSource": "fict",
     "skipLibCheck": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "node"]
   },
-  "include": ["src", "fict.config.ts"]
+  "include": ["src", "fict.config.ts", ".fict/generated"]
 }
