@@ -89,6 +89,7 @@ describe('cli e2e', () => {
       const user = await fetch(`${baseUrl}/users/42`)
       expect(user.status).toBe(200)
       expect((await user.text()).replace(/<!--.*?-->/g, '')).toContain('<h1>User 42</h1>')
+      expect((await fetch(`${baseUrl}/missing`)).status).toBe(404)
       expect(logs).toContain('Node server running')
     },
     180_000,

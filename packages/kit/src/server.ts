@@ -140,6 +140,7 @@ export function createRequestHandler(options: HandlerOptions) {
       }
 
       const matches = matchRoutes(branches, normalizePath(url.pathname)) ?? []
+      if (!matches.length) return new Response('Not Found', { status: 404 })
 
       const apiResponse = await maybeHandleApiRoute({
         request,
@@ -289,17 +290,20 @@ async function maybeHandleApiRoute(input: {
   if (!entry) return null
 
   const mod = await entry.module()
-  const handler = getMethodHandler(mod, input.request.method)
+  const method = input.request.method
+  const isRead = method === 'GET' || method === 'HEAD'
+  const handler = getMethodHandler(mod, method)
+  const wantsHtml = input.request.headers.get('accept')?.includes('text/html')
+  if (isRead && mod.default && wantsHtml) return null
   if (!handler) {
-    return null
-  }
-
-  const accept = input.request.headers.get('accept') ?? ''
-  const wantsHtml = accept.includes('text/html')
-  const isMutation = input.request.method !== 'GET' && input.request.method !== 'HEAD'
-  const shouldTreatAsApi = isMutation || !wantsHtml
-  if (!shouldTreatAsApi) {
-    return null
+    const allowed = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].filter(
+      name => getMethodHandler(mod, name) || (mod.default && (name === 'GET' || name === 'HEAD')),
+    )
+    if (isRead && (mod.default || !allowed.length)) return null
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: { allow: allowed.join(', ') },
+    })
   }
 
   return handler({
@@ -436,7 +440,7 @@ function getMethodHandler(
   method: string,
 ): ((event: unknown) => Response | Promise<Response>) | undefined {
   const upper = method.toUpperCase()
-  if (upper === 'GET') return module.GET
+  if (upper === 'GET' || upper === 'HEAD') return module.GET
   if (upper === 'POST') return module.POST
   if (upper === 'PUT') return module.PUT
   if (upper === 'DELETE') return module.DELETE

@@ -84,10 +84,38 @@ describe('createRequestHandler', () => {
     expect(await response.text()).toBe('ok')
   })
 
+  it('returns 404 for unknown pages without invoking render', async () => {
+    const render = vi.fn(() => '<main>home</main>')
+    const handler = createRequestHandler({
+      mode: 'prod',
+      routes: [{ id: 'index', path: '/', module: async () => ({ default: () => null }) }],
+      getTemplate: () => '<!--app-html-->',
+      render,
+    })
+    expect((await handler(new Request('http://local/missing'))).status).toBe(404)
+    const response = await handler(new Request('http://local/', { method: 'PUT' }))
+    expect(response.status).toBe(405)
+    expect(response.headers.get('allow')).toBe('GET, HEAD')
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it('serves an API-only route when a browser asks for HTML', async () => {
+    const handler = createRequestHandler({
+      mode: 'dev',
+      routes: [{ id: 'health', path: '/health', module: async () => ({ GET: () => new Response('ok') }) }],
+      getTemplate: () => '<!--app-html-->',
+      render: () => 'unexpected',
+    })
+    const response = await handler(new Request('http://local/health', {
+      headers: { accept: 'text/html' },
+    }))
+    expect(await response.text()).toBe('ok')
+  })
+
   it('supports hooks.handle wrapping resolve', async () => {
     const handler = createRequestHandler({
       mode: 'dev',
-      routes: [],
+      routes: [{ id: 'index', path: '/', module: async () => ({}) }],
       getTemplate: () => '<!--app-html-->',
       render: () => '<div>app</div>',
       hooks: {
