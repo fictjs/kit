@@ -6,7 +6,7 @@
   "description": "Fict Kit monorepo",
   "packageManager": "pnpm@9.1.1",
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=22.18.0",
     "pnpm": ">=9.0.0"
   },
   "scripts": {

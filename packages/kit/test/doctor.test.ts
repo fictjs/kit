@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { collectDoctorReport, formatDoctorReport } from '../src/doctor'
+import { collectDoctorReport, formatDoctorReport, isSupportedNodeVersion } from '../src/doctor'
 
 const dirs: string[] = []
 
@@ -14,6 +14,13 @@ afterEach(async () => {
 })
 
 describe('doctor report', () => {
+  it('checks the native compiler Node minimum including the minor version', () => {
+    expect(isSupportedNodeVersion('20.20.0')).toBe(false)
+    expect(isSupportedNodeVersion('22.17.9')).toBe(false)
+    expect(isSupportedNodeVersion('22.18.0')).toBe(true)
+    expect(isSupportedNodeVersion('24.0.0')).toBe(true)
+  })
+
   it('warns when routes/build artifacts are missing', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fict-kit-doctor-'))
     dirs.push(root)

@@ -28,6 +28,11 @@ export interface CollectDoctorReportOptions {
   configFile?: string
 }
 
+export function isSupportedNodeVersion(version: string): boolean {
+  const [major = 0, minor = 0] = version.split('.').map(Number)
+  return major > 22 || (major === 22 && minor >= 18)
+}
+
 export async function collectDoctorReport(
   options: CollectDoctorReportOptions = {},
 ): Promise<DoctorReport> {
@@ -35,8 +40,7 @@ export async function collectDoctorReport(
   const checks: DoctorCheck[] = []
 
   const nodeVersion = process.versions.node
-  const nodeMajor = Number.parseInt(nodeVersion.split('.')[0] ?? '0', 10)
-  if (nodeMajor >= 20) {
+  if (isSupportedNodeVersion(nodeVersion)) {
     checks.push({
       id: 'node_version',
       status: 'ok',
@@ -48,7 +52,7 @@ export async function collectDoctorReport(
       id: 'node_version',
       status: 'error',
       message: 'Node.js version',
-      detail: `${nodeVersion} (requires >= 20)`,
+      detail: `${nodeVersion} (requires >= 22.18.0)`,
     })
   }
 

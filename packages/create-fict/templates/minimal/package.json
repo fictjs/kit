@@ -2,6 +2,9 @@
   "name": "fict-app",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "fict-kit dev",
     "build": "fict-kit build",

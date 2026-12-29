@@ -358,7 +358,7 @@ Run `fict-kit sync` to generate TypeScript declarations in `.fict/generated/`:
 
 ### Prerequisites
 
-- Node.js >= 20
+- Node.js >= 22.18.0
 - pnpm >= 9
 
 ### Setup
