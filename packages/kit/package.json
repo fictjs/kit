@@ -73,7 +73,6 @@
   },
   "dependencies": {
     "@babel/core": "^7.29.21",
-    "@babel/traverse": "^7.29.20",
     "@babel/types": "^7.29.20",
     "cac": "^7.1.1",
     "picocolors": "^1.1.1"
@@ -92,7 +91,6 @@
     "@fictjs/ssr": "^0.40.0",
     "@fictjs/vite-plugin": "^0.40.0",
     "@types/babel__core": "^7.20.5",
-    "@types/babel__traverse": "^7.28.0",
     "@types/node": "^22.20.8",
     "fict": "^0.40.0",
     "tsup": "^9.0.0",

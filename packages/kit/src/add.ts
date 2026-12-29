@@ -1,8 +1,7 @@
 import { existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 
-import { parseSync } from '@babel/core'
-import traverse from '@babel/traverse'
+import { parseSync, traverse } from '@babel/core'
 import * as t from '@babel/types'
 
 export type AddFeature =

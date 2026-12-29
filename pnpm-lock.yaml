@@ -78,9 +78,6 @@ importers:
       '@babel/core':
         specifier: ^7.29.21
         version: 7.29.21
-      '@babel/traverse':
-        specifier: ^7.29.20
-        version: 7.29.20
       '@babel/types':
         specifier: ^7.29.20
         version: 7.29.20
@@ -106,9 +103,6 @@ importers:
       '@types/babel__core':
         specifier: ^7.20.5
         version: 7.20.5
-      '@types/babel__traverse':
-        specifier: ^7.28.0
-        version: 7.28.0
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8

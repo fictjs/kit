@@ -33,6 +33,15 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('cli e2e', () => {
+  it('changes adapters through the installed ESM command', async () => {
+    const root = await createFixture('cli-adapter')
+    await runCliCommand(['add', 'adapter-static'], root)
+    const config = path.join(root, 'fict.config.ts')
+    expect(await fs.readFile(config, 'utf8')).toContain('adapter: staticAdapter()')
+    await runCliCommand(['add', 'node'], root)
+    expect(await fs.readFile(config, 'utf8')).toContain('adapter: node()')
+  }, 30_000)
+
   it('passes one or more feature names to the built add command', async () => {
     const root = await createFixture('cli-add', { eslint: false, vitest: false })
     await runCliCommand(['add', 'vitest'], root)
