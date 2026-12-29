@@ -32,8 +32,8 @@ describe('doctor report', () => {
           name: 'test-app',
           private: true,
           dependencies: {
-            '@fictjs/kit': '^0.1.0',
-            fict: '^0.10.0',
+            '@fictjs/kit': '^0.2.0',
+            fict: '^0.40.0',
           },
         },
         null,
@@ -62,8 +62,8 @@ describe('doctor report', () => {
           name: 'test-app',
           private: true,
           dependencies: {
-            '@fictjs/kit': '^0.1.0',
-            fict: '^0.10.0',
+            '@fictjs/kit': '^0.2.0',
+            fict: '^0.40.0',
           },
         },
         null,

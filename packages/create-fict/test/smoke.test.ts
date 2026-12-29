@@ -38,7 +38,7 @@ describe('create-fict', () => {
     }
     expect(packageJson.devDependencies['@fictjs/vite-plugin']).toBe(packageJson.dependencies.fict)
     expect(packageJson.devDependencies.vite).toBeDefined()
-    expect(packageJson.dependencies['@fictjs/adapter-node']).toBe('^0.1.0')
+    expect(packageJson.dependencies['@fictjs/adapter-node']).toBe('^0.2.0')
     expect(packageJson.scripts.lint).toBe('eslint .')
     expect(packageJson.scripts.test).toBe('vitest run')
     expect(packageJson.scripts['test:e2e']).toBeUndefined()
@@ -68,7 +68,7 @@ describe('create-fict', () => {
       scripts: Record<string, string>
     }
 
-    expect(packageJson.dependencies['@fictjs/adapter-static']).toBe('^0.1.0')
+    expect(packageJson.dependencies['@fictjs/adapter-static']).toBe('^0.2.0')
     expect(packageJson.dependencies['@fictjs/adapter-node']).toBeUndefined()
     expect(packageJson.scripts.lint).toBeUndefined()
     expect(packageJson.scripts.test).toBeUndefined()

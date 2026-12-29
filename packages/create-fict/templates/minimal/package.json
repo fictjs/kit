@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "fict": "^0.40.0",
-    "@fictjs/kit": "^0.1.0",
-    "@fictjs/adapter-node": "^0.1.0",
+    "@fictjs/kit": "^0.2.0",
+    "@fictjs/adapter-node": "^0.2.0",
     "@fictjs/router": "^0.40.0",
     "@fictjs/runtime": "^0.40.0",
     "@fictjs/ssr": "^0.40.0"

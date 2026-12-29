@@ -48,6 +48,9 @@ describe('version consistency', () => {
     )
 
     expect(adapterNodePackage.version).toBe(adapterStaticPackage.version)
+    for (const adapter of [adapterNodePackage, adapterStaticPackage]) {
+      expect(adapter.peerDependencies?.['@fictjs/kit']).toBe(`^${kitPackage.version}`)
+    }
     expect(addSource).toContain(
       `const INTERNAL_ADAPTER_VERSION_RANGE = '^${adapterNodePackage.version}'`,
     )

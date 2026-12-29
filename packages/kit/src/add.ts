@@ -59,7 +59,7 @@ const FEATURE_ALIASES: Record<string, AddFeature> = {
 }
 
 const ADAPTER_FEATURES: AddFeature[] = ['adapter-node', 'adapter-static']
-const INTERNAL_ADAPTER_VERSION_RANGE = '^0.1.0'
+const INTERNAL_ADAPTER_VERSION_RANGE = '^0.2.0'
 
 export function listSupportedAddFeatures(): AddFeature[] {
   return ['adapter-node', 'adapter-static', 'eslint', 'vitest', 'tailwind', 'playwright']

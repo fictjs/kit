@@ -30,7 +30,7 @@ import packageJson from '../package.json'
 
 type AdapterChoice = 'node' | 'static'
 const ADAPTER_CHOICES: AdapterChoice[] = ['node', 'static']
-const INTERNAL_FICTJS_VERSION_RANGE = '^0.1.0'
+const INTERNAL_FICTJS_VERSION_RANGE = '^0.2.0'
 
 interface ResolvedFeatures {
   adapter: AdapterChoice

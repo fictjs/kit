@@ -24,7 +24,7 @@ describe('addFeatures', () => {
           name: 'test-app',
           private: true,
           dependencies: {
-            '@fictjs/adapter-node': '^0.1.0',
+            '@fictjs/adapter-node': '^0.2.0',
           },
         },
         null,
@@ -46,7 +46,7 @@ describe('addFeatures', () => {
       dependencies: Record<string, string>
     }
 
-    expect(packageJson.dependencies['@fictjs/adapter-static']).toBe('^0.1.0')
+    expect(packageJson.dependencies['@fictjs/adapter-static']).toBe('^0.2.0')
     expect(packageJson.dependencies['@fictjs/adapter-node']).toBeUndefined()
 
     const config = await fs.readFile(path.join(root, 'fict.config.ts'), 'utf8')
@@ -65,7 +65,7 @@ describe('addFeatures', () => {
           name: 'test-app',
           private: true,
           dependencies: {
-            '@fictjs/adapter-node': '^0.1.0',
+            '@fictjs/adapter-node': '^0.2.0',
           },
         },
         null,
@@ -140,8 +140,8 @@ describe('addFeatures', () => {
             dev: 'fict-kit dev',
           },
           dependencies: {
-            fict: '^0.10.0',
-            '@fictjs/kit': '^0.1.0',
+            fict: '^0.40.0',
+            '@fictjs/kit': '^0.2.0',
           },
           devDependencies: {},
         },
@@ -236,7 +236,7 @@ describe('addFeatures', () => {
           name: 'test-app',
           private: true,
           dependencies: {
-            '@fictjs/adapter-node': '^0.1.0',
+            '@fictjs/adapter-node': '^0.2.0',
           },
         },
         null,
