@@ -3,39 +3,43 @@ name: Release
 on:
   workflow_dispatch:
   release:
-    types:
-      - published
+    types: [published]
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 jobs:
-  release:
+  changesets:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.1.1
-          run_install: false
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
 
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies
 
       - name: Verify
-        run: pnpm lint && pnpm typecheck && pnpm test && pnpm build
+        run: pnpm lint && pnpm typecheck && pnpm build && pnpm test
+        env:
+          FICT_KIT_TEST_PREBUILT: '1'
 
-      - name: Version or Publish
-        if: github.event_name == 'workflow_dispatch'
+      - name: Version or publish
         uses: changesets/action@v1
         with:
           version: pnpm version-packages
@@ -46,22 +50,40 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
-          CI: true
 
-      - name: Validate Publish Token
-        if: github.event_name == 'release'
-        run: |
-          if [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "::error::Set NPM_TOKEN (or NODE_AUTH_TOKEN) secret for release publishing."
-            exit 1
-          fi
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies
+
+      - name: Verify
+        run: pnpm lint && pnpm typecheck && pnpm build && pnpm test
+        env:
+          FICT_KIT_TEST_PREBUILT: '1'
+
+      - name: Validate release tag and pack public packages
+        run: node scripts/release.mjs pack "$RUNNER_TEMP/packages"
+
+      - name: Publish verified tarballs to npm
+        run: node scripts/release.mjs publish "$RUNNER_TEMP/packages"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
-
-      - name: Publish Packages
-        if: github.event_name == 'release'
-        run: pnpm changeset publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
-          NPM_CONFIG_PROVENANCE: 'true'
