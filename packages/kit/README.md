@@ -4,23 +4,17 @@
 [![npm](https://img.shields.io/npm/v/@fictjs/kit.svg)](https://www.npmjs.com/package/@fictjs/kit)
 ![license](https://img.shields.io/npm/l/@fictjs/kit)
 
-The core meta-framework package for [Fict](https://github.com/fictjs/fict). Provides file-based routing, server-side rendering with resumability, data loading, API routes, server hooks, and a CLI -- all built on Vite.
+The core meta-framework package for [Fict](https://github.com/fictjs/fict). Provides file-based routing, server-side rendering with hydration, data loading, API routes, server hooks, and a CLI -- all built on Vite.
 
 ## Installation
 
-```bash
-npm install @fictjs/kit
-# or
-pnpm add @fictjs/kit
-```
-
-### Peer Dependencies
+Use Node.js 22.18.0 or newer. Kit 0.2 supports Vite `^7.3.8` or `^8.4.6`. Start with `npm exec --yes --package=@fictjs/create-fict@latest -- create-fict my-app --yes` or install the dependencies in an existing project.
 
 ```bash
-npm install fict @fictjs/runtime @fictjs/router @fictjs/ssr @fictjs/vite-plugin vite @fictjs/devtools
+npm install @fictjs/kit@^0.2.0 @fictjs/adapter-node@^0.2.0 fict@^0.40.0 @fictjs/runtime@^0.40.0 @fictjs/router@^0.40.0 @fictjs/ssr@^0.40.0 @fictjs/vite-plugin@^0.40.0 vite@^8.4.6
 ```
 
-`@fictjs/devtools` is optional.
+For static sites, use `@fictjs/adapter-static@^0.2.0`. When [upgrading from Kit 0.1](https://github.com/fictjs/kit#upgrade-an-existing-project), update the Fict peers together.
 
 ## Quick Start
 
@@ -38,7 +32,11 @@ export default defineConfig({
 })
 ```
 
-### 2. Add the Vite Plugin
+### 2. Set up the entry
+
+Include `<div id="app"><!--app-html--></div>` and `<script type="module" src="/src/entry-client.ts"></script>` in `index.html`. Add `import 'virtual:fict-kit/entry-client'` in `src/entry-client.ts`.
+
+The CLI handles Vite configuration. Only add the plugin below when running Vite directly.
 
 ```ts
 // vite.config.ts
@@ -78,7 +76,7 @@ fict-kit preview # Preview production build
 
 | Command                      | Description                                                                       |
 | ---------------------------- | --------------------------------------------------------------------------------- |
-| `fict-kit dev`               | Start dev server with HMR                                                         |
+| `fict-kit dev`               | Start the dev server (route edits reload the page)                                                         |
 | `fict-kit build`             | Build client and server bundles                                                   |
 | `fict-kit preview`           | Preview production build locally                                                  |
 | `fict-kit sync`              | Generate route type declarations to `.fict/generated/`                            |
@@ -153,6 +151,10 @@ import { getPublicEnv } from '@fictjs/kit/env'
 
 ## Configuration
 
+SSR with standard hydration is the default. Use `route = { ssr: false }` for a client-only page. Return browser-safe, JSON-compatible data from `load()`.
+
+> **Preview** resumability requires SSR snapshots. Set `ssr: { resumable: true }` to opt in with the CLI. If a route disables SSR or has dynamic metadata, the CLI warns and selects standard hydration across the app. With direct Vite integration only enable `fictKit({ resumable: true })` for SSR-only applications.
+
 ```ts
 interface FictKitConfig {
   appRoot?: string // Default: 'src'
@@ -162,8 +164,8 @@ interface FictKitConfig {
     | boolean
     | {
         enabled?: boolean // Default: true
-        stream?: boolean // Default: false
-        resumable?: boolean // Default: true
+        stream?: boolean // Reserved. Kit currently renders to a string.
+        resumable?: boolean // Default: false (Preview)
       }
   compiler?: Record<string, unknown>
   devtools?: boolean // Default: true

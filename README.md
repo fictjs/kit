@@ -4,15 +4,15 @@
 [![npm](https://img.shields.io/npm/v/@fictjs/kit.svg)](https://www.npmjs.com/package/@fictjs/kit)
 ![license](https://img.shields.io/npm/l/@fictjs/kit)
 
-The meta-framework for [Fict](https://github.com/fictjs/fict) -- file-based routing, SSR, resumability, and deployment adapters, powered by Vite.
+Fict Kit builds [Fict](https://github.com/fictjs/fict) apps with Vite, file-based routes, server rendering and deployment adapters.
 
-Fict Kit is to Fict what SvelteKit is to Svelte or what Next.js is to React: an opinionated application layer that handles routing, server-side rendering, data loading, and production deployment so you can focus on building your UI.
+Kit 0.2 requires Node.js 22.18.0 or newer, Fict 0.40, and Vite `^7.3.8` or `^8.4.6`. New projects use Vite 8.
 
 ## Features
 
 - **File-based routing** -- Pages map to files in `src/routes/` with dynamic params, optional params, and catch-all segments
-- **Server-side rendering** -- SSR enabled by default with streaming support
-- **Resumability** -- Serializes component state during SSR and resumes on the client without full hydration (similar to Qwik)
+- **Server-side rendering** -- Render the matched route and its data on the server, then hydrate the page in the browser
+- **Preview resumability** -- Opt into snapshots and lazy event handlers for SSR-only applications
 - **Data loading** -- Co-located `load()` functions for server-side data fetching, automatically available to components
 - **API routes** -- Export HTTP method handlers (`GET`, `POST`, etc.) directly from route files
 - **Actions** -- Form submissions and mutations via `action()` exports with redirect support
@@ -21,7 +21,7 @@ Fict Kit is to Fict what SvelteKit is to Svelte or what Next.js is to React: an 
 - **Typed routes** -- Generated TypeScript declarations for route IDs, params, and a typed `href()` helper
 - **Deployment adapters** -- Build for Node.js servers or static hosting with a single config change
 - **CLI tooling** -- `dev`, `build`, `preview`, `sync`, `inspect`, `doctor`, and `add` commands
-- **Vite 7** -- Built on Vite for fast HMR and optimized production builds
+- **Vite 7 and 8** -- Use the Kit CLI or integrate the Vite plugin directly
 
 ## Quick Start
 
@@ -29,20 +29,39 @@ Fict Kit is to Fict what SvelteKit is to Svelte or what Next.js is to React: an 
 
 ```bash
 # npm
-npm create @fictjs/fict@latest my-app
+npm exec --yes --package=@fictjs/create-fict@latest -- create-fict my-app --yes
 
 # pnpm
-pnpm create @fictjs/fict my-app
+pnpm dlx @fictjs/create-fict@latest my-app
 
 # Scaffold with options
-pnpm create @fictjs/fict my-app --adapter node --tailwind --vitest
+pnpm dlx @fictjs/create-fict@latest my-app --adapter node --tailwind --vitest
 ```
 
-### Or Add to an Existing Fict Project
+After creating the app, run `cd my-app`, `npm install` and `npm run dev`.
+
+### Upgrade an existing project
+
+Update Kit, the adapter and all Fict peers in one install. For a 0.1 Node project, keep your existing lockfile and run the following commands in the app directory.
 
 ```bash
-npm install @fictjs/kit @fictjs/adapter-node
+npm pkg set \
+  'dependencies.@fictjs/kit=^0.2.0' \
+  'dependencies.@fictjs/adapter-node=^0.2.0' \
+  'dependencies.fict=^0.40.0' \
+  'dependencies.@fictjs/router=^0.40.0' \
+  'dependencies.@fictjs/runtime=^0.40.0' \
+  'dependencies.@fictjs/ssr=^0.40.0' \
+  'devDependencies.@fictjs/vite-plugin=^0.40.0' \
+  'devDependencies.vite=^7.3.8' \
+  'devDependencies.@types/node=^22.20.8'
+npm install --strict-peer-deps
+npx fict-kit sync
+npx fict-kit build
+npx fict-kit doctor
 ```
+
+Use `@fictjs/adapter-static` for a static project. If the project already uses Vite 8, use `vite@^8.4.6`. Include `.fict/generated` in `tsconfig.json` for generated types. Review the [rendering defaults](#rendering-and-preview-resumability) before enabling Preview.
 
 ## Project Structure
 
@@ -79,13 +98,11 @@ export default defineConfig({
   ssr: {
     enabled: true,
     stream: false,
-    resumable: true,
-  },
-  devtools: true,
+    resumable: false,
 })
 ```
 
-Then add the Vite plugin:
+The Kit CLI configures Vite automatically. When running Vite directly, register the plugin in `vite.config.ts`.
 
 ```ts
 // vite.config.ts
@@ -144,7 +161,7 @@ export default function HomePage() {
 }
 ```
 
-The `load()` function runs on the server during SSR and is automatically tree-shaken from client bundles.
+Return JSON-compatible data from `load()`. Kit embeds it in the page for hydration, so only return data the browser should receive. Kit removes server-only exports and their unused dependencies from client bundles. Keep intentional side-effect imports browser-safe.
 
 ### Route Parameters
 
@@ -152,6 +169,8 @@ Dynamic segments are passed to `load()` via `event.params`:
 
 ```tsx
 // src/routes/users/[id].tsx
+import { useRouteData } from '@fictjs/kit/router'
+
 export async function load(event: { params: Record<string, string | undefined> }) {
   const user = await db.users.findById(event.params.id)
   return { user }
@@ -183,7 +202,7 @@ export async function POST(event) {
 
 ### Actions
 
-Handle form submissions with the `action()` export:
+Submit mutations to the matching route with `?__fict_action=1`, for example `<form method="post" action="/todos?__fict_action=1">`. The action endpoint accepts POST, PUT, PATCH and DELETE.
 
 ```tsx
 import { redirect } from '@fictjs/kit/server'
@@ -201,7 +220,7 @@ Control per-route behavior with the `route` export:
 
 ```tsx
 export const route = {
-  ssr: false, // Disable SSR for this route
+  ssr: true, // Set false for a client-only page
   prerender: true, // Prerender at build time
   cache: { maxAge: 120 }, // Cache-Control header (seconds)
 }
@@ -230,11 +249,13 @@ export function handleError(error: unknown, event: RequestEvent) {
 }
 ```
 
-## Resumability
+## Rendering and Preview resumability
 
-Fict Kit supports resumability by default. During SSR, component state is serialized into the HTML. On the client, instead of replaying the full component tree (hydration), event handlers are lazily loaded only when the user interacts with the page.
+By default, Kit renders on the server and hydrates the existing DOM. A route with `ssr: false` mounts in the browser and fetches its data from the Kit server.
 
-Configure resumability behavior in `fict.config.ts`:
+> **Preview** requires SSR snapshots. When a route disables SSR or uses dynamic route metadata, the CLI warns and selects standard hydration for the whole application. Restart the dev server after changing this setting. For direct Vite integration, only use `fictKit({ resumable: true })` when every page supports SSR.
+
+To opt in with the Kit CLI, update `fict.config.ts`.
 
 ```ts
 export default defineConfig({
@@ -254,7 +275,7 @@ export default defineConfig({
 ## CLI
 
 ```bash
-fict-kit dev           # Start dev server with HMR
+fict-kit dev           # Start the dev server (route edits reload the page)
 fict-kit build         # Build for production (client + server bundles)
 fict-kit preview       # Preview production build locally
 fict-kit sync          # Generate type declarations for routes and virtual modules
@@ -285,6 +306,8 @@ fict-kit add tailwind vitest playwright
 
 Supported features: `adapter-node`, `adapter-static`, `eslint`, `vitest`, `tailwind`, `playwright`
 
+Existing tool configurations, scripts, styles and test files are preserved. Review files listed by `add` and run your package manager's install command. Switching adapters updates the exported `defineConfig` call. Review the routes when switching to a static deployment.
+
 ## Adapters
 
 ### Node Adapter
@@ -302,7 +325,7 @@ import { defineConfig } from '@fictjs/kit/config'
 
 export default defineConfig({
   adapter: node({
-    outFile: 'dist/index.js', // default
+    outFile: 'index.js', // relative to the Kit output directory
     host: '0.0.0.0', // default
     port: 3000, // default
   }),
@@ -313,6 +336,8 @@ export default defineConfig({
 fict-kit build
 node dist/index.js
 ```
+
+Deploy `dist/client`, `dist/server` and the Node entry together with the app dependencies. Behind a reverse proxy, set `ORIGIN` to the public origin, for example `https://app.example.com`.
 
 ### Static Adapter
 
@@ -329,12 +354,14 @@ import { defineConfig } from '@fictjs/kit/config'
 
 export default defineConfig({
   adapter: static_({
-    outDir: 'dist/static', // default
+    outDir: 'static', // relative to the Kit output directory
     fallback: '404.html', // default
     prerender: true, // default
   }),
 })
 ```
+
+Deploy the contents of `dist/static`. Link to generated pages with `<a href="/about/">`. A file host cannot run Kit's data, action or API endpoints. Dynamic paths need a server or separately generated pages.
 
 ## Type Generation
 
@@ -353,6 +380,10 @@ Run `fict-kit sync` to generate TypeScript declarations in `.fict/generated/`:
 | [`@fictjs/adapter-node`](packages/adapter-node)     | Node.js deployment adapter                                                 |
 | [`@fictjs/adapter-static`](packages/adapter-static) | Static site generation adapter                                             |
 | [`@fictjs/create-fict`](packages/create-fict)       | Project scaffolder                                                         |
+
+## Releasing
+
+The public packages share a release tag. Run `pnpm version-packages`, align the adapter peer and generated template ranges, and run the checks below. Publishing a stable GitHub release tagged `vX.Y.Z` runs `release.yml`. It checks each package version and publishes the packed Kit, adapters and scaffolder in that order. A retry checks the integrity of previously published archives before continuing.
 
 ## Contributing
 

@@ -8,6 +8,8 @@ Node.js deployment adapter for [Fict Kit](https://github.com/fictjs/kit). Genera
 
 ## Installation
 
+Use with `@fictjs/kit@^0.2.0`, Fict 0.40 and Node.js 22.18.0 or newer.
+
 ```bash
 npm install @fictjs/adapter-node
 # or
@@ -37,7 +39,7 @@ node dist/index.js
 
 ```ts
 node({
-  outFile: 'dist/index.js', // Output file path (default: 'dist/index.js')
+  outFile: 'index.js', // Relative to Kit outDir, normally dist/
   host: '0.0.0.0', // Host to bind (default: '0.0.0.0')
   port: 3000, // Port to listen on (default: 3000)
   serverEntry: undefined, // Custom server entry path (auto-detected by default)
@@ -52,6 +54,9 @@ The generated server respects the following environment variables at runtime:
 | -------- | ----------------- | ------------------------------- |
 | `PORT`   | Port to listen on | `3000` (or configured value)    |
 | `HOST`   | Host to bind to   | `0.0.0.0` (or configured value) |
+| `ORIGIN` | Public origin, e.g. `https://app.example.com` | Direct request host and protocol |
+
+Set `ORIGIN` behind a reverse proxy. Include `dist/client`, `dist/server` and runtime dependencies in the deployment alongside the entry file.
 
 ## What It Generates
 

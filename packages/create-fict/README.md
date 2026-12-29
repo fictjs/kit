@@ -8,15 +8,17 @@ Scaffolder for [Fict Kit](https://github.com/fictjs/kit) projects. Creates a new
 
 ## Usage
 
+Use Node.js 22.18.0 or newer. The starter includes Kit 0.2, Fict 0.40 and Vite 8.
+
 ```bash
 # npm
-npm create @fictjs/fict@latest my-app
+npm exec --yes --package=@fictjs/create-fict@latest -- create-fict my-app --yes
 
 # pnpm
-pnpm create @fictjs/fict my-app
+pnpm dlx @fictjs/create-fict@latest my-app
 
 # npx
-npx @fictjs/create-fict my-app
+npx @fictjs/create-fict@latest my-app
 ```
 
 Without flags, the CLI runs interactively, prompting you to select an adapter, ESLint, Vitest, Tailwind CSS, and Playwright.
@@ -39,20 +41,22 @@ Options:
   --yes                 Use defaults and preserve non-empty directories
 ```
 
+`--yes` skips prompts and stops if the target is nonempty. Only use `--force` if you intend to delete its contents. The CLI refuses to delete the working directory, its ancestors or the template directory.
+
 ## Examples
 
 ```bash
 # Quick start with all defaults (node adapter, eslint, vitest)
-pnpm create @fictjs/fict my-app --yes
+pnpm dlx @fictjs/create-fict@latest my-app --yes
 
 # Static site with Tailwind
-pnpm create @fictjs/fict my-blog --adapter static --tailwind --yes
+pnpm dlx @fictjs/create-fict@latest my-blog --adapter static --tailwind --yes
 
 # Disable Vitest in non-interactive mode
-pnpm create @fictjs/fict my-app --no-vitest --yes
+pnpm dlx @fictjs/create-fict@latest my-app --no-vitest --yes
 
 # Full setup with all tooling
-pnpm create @fictjs/fict my-app --tailwind --playwright --yes
+pnpm dlx @fictjs/create-fict@latest my-app --tailwind --playwright --yes
 ```
 
 ## Generated Project Structure
@@ -69,7 +73,7 @@ my-app/
       index.tsx           # Home page with data loading
       about.tsx           # About page
       users/
-        [id].tsx          # Dynamic route with params
+        [id].tsx          # Dynamic route with params (Node only)
   eslint.config.js        # (if --eslint)
   vitest.config.ts        # (if --vitest)
   test/
@@ -82,12 +86,15 @@ my-app/
     app.spec.ts           # (if --playwright)
 ```
 
+The static starter links directly to `/about/` so file hosts can serve the generated HTML without a data endpoint.
+
 ## Scripts
 
 The generated project includes:
 
 ```bash
-pnpm dev       # Start dev server with HMR
+pnpm dev       # Start the development server
+pnpm typecheck # Generate declarations and check TypeScript
 pnpm build     # Build for production
 pnpm preview   # Preview production build
 pnpm sync      # Generate route type declarations

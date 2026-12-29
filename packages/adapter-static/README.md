@@ -8,6 +8,8 @@ Static site generation adapter for [Fict Kit](https://github.com/fictjs/kit). Co
 
 ## Installation
 
+Use with `@fictjs/kit@^0.2.0`, Fict 0.40 and Node.js 22.18.0 or newer.
+
 ```bash
 npm install @fictjs/adapter-static
 # or
@@ -37,7 +39,7 @@ fict-kit build
 
 ```ts
 staticAdapter({
-  outDir: 'dist/static', // Output directory (default: 'dist/static')
+  outDir: 'static', // Relative to Kit outDir, normally dist/
   fallback: '404.html', // Fallback HTML file name (default: '404.html')
   prerender: true, // Prerender static routes (default: true)
   serverEntry: undefined, // Custom server entry path (auto-detected by default)
@@ -78,7 +80,9 @@ The output directory can be deployed to any static hosting provider:
 - AWS S3 + CloudFront
 - nginx, Apache, or any file server
 
-Configure your hosting provider to serve `404.html` as the fallback for unknown routes to enable client-side routing.
+Use normal document links such as `<a href="/about/">` for generated pages. A static host has no Kit server for `/_fict/data`, actions or API requests. Configure the fallback for unknown URLs if your app can render them entirely on the client.
+
+Builds skip API-only routes and stop if a selected page cannot be prerendered. The adapter stages the new site and replaces an existing nonempty output directory only if it contains Kit's `.fict-adapter-static.json` marker.
 
 ## License
 
