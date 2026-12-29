@@ -4,7 +4,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { scaffoldProject, type CreateFictOptions } from '../../create-fict/src/index'
 
@@ -25,12 +25,6 @@ afterEach(async () => {
   await Promise.allSettled(dirs.map(dir => fs.rm(dir, { recursive: true, force: true })))
   dirs.length = 0
 })
-
-beforeAll(async () => {
-  await runCommand('pnpm', ['--filter', '@fictjs/kit', 'build'], repoRoot)
-  await runCommand('pnpm', ['--filter', '@fictjs/adapter-node', 'build'], repoRoot)
-  await runCommand('pnpm', ['--filter', '@fictjs/adapter-static', 'build'], repoRoot)
-}, 120_000)
 
 describe('cli e2e', () => {
   it('changes adapters through the installed ESM command', async () => {

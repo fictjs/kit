@@ -37,6 +37,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    globalSetup: process.env.FICT_KIT_TEST_PREBUILT === '1' ? [] : ['./test/build-fixtures.ts'],
     globals: true,
     include: ['test/**/*.test.ts'],
   },

@@ -39,8 +39,10 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
-
       - name: Build
         run: pnpm build
+
+      - name: Test
+        run: pnpm test
+        env:
+          FICT_KIT_TEST_PREBUILT: '1'
