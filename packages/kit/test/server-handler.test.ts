@@ -32,6 +32,32 @@ describe('createRequestHandler', () => {
     expect(payload.data).toEqual({ hello: 'world' })
   })
 
+  it('checks endpoint methods and targets before running loaders or actions', async () => {
+    const load = vi.fn()
+    const action = vi.fn()
+    const handler = createRequestHandler({
+      mode: 'prod',
+      routes: [{ id: 'index', path: '/', module: async () => ({ load, action }) }],
+      getTemplate: () => '',
+      render: () => '',
+    })
+    const send = (path: string, method = 'GET') =>
+      handler(new Request('http://local' + path, { method }))
+    for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+      expect((await send('/_fict/action/index?url=%2F', method)).status).toBe(405)
+      expect((await send('/?__fict_action=1', method)).status).toBe(405)
+    }
+    expect((await send('/_fict/data/index?url=%2F', 'POST')).status).toBe(405)
+    for (const target of ['//outside.example/', 'http://[', 'http://user@local/']) {
+      const query = '?url=' + encodeURIComponent(target)
+      expect((await send('/_fict/data/index' + query)).status).toBe(400)
+      expect((await send('/_fict/action/index' + query, 'POST')).status).toBe(400)
+    }
+    expect((await send('/_fict/data/%ZZ?url=%2F')).status).toBe(404)
+    expect(load).not.toHaveBeenCalled()
+    expect(action).not.toHaveBeenCalled()
+  })
+
   it('supports action redirects', async () => {
     const handler = createRequestHandler({
       mode: 'dev',
@@ -102,13 +128,17 @@ describe('createRequestHandler', () => {
   it('serves an API-only route when a browser asks for HTML', async () => {
     const handler = createRequestHandler({
       mode: 'dev',
-      routes: [{ id: 'health', path: '/health', module: async () => ({ GET: () => new Response('ok') }) }],
+      routes: [
+        { id: 'health', path: '/health', module: async () => ({ GET: () => new Response('ok') }) },
+      ],
       getTemplate: () => '<!--app-html-->',
       render: () => 'unexpected',
     })
-    const response = await handler(new Request('http://local/health', {
-      headers: { accept: 'text/html' },
-    }))
+    const response = await handler(
+      new Request('http://local/health', {
+        headers: { accept: 'text/html' },
+      }),
+    )
     expect(await response.text()).toBe('ok')
   })
 

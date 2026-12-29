@@ -122,6 +122,13 @@ export function createRequestHandler(options: HandlerOptions) {
 
     const resolve = async () => {
       if (isDataRequest(url)) {
+        if (!['GET', 'HEAD'].includes(request.method)) {
+          return json(
+            { type: 'data', error: 'method_not_allowed' },
+            405,
+            new Headers({ allow: 'GET, HEAD' }),
+          )
+        }
         return handleDataRequest({
           routeMap,
           branches,
@@ -131,6 +138,13 @@ export function createRequestHandler(options: HandlerOptions) {
       }
 
       if (isActionRequest(url)) {
+        if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+          return json(
+            { type: 'action', error: 'method_not_allowed' },
+            405,
+            new Headers({ allow: 'POST, PUT, PATCH, DELETE' }),
+          )
+        }
         return handleActionRequest({
           routeMap,
           branches,
@@ -319,6 +333,7 @@ async function handleDataRequest(input: {
   routeId: string | undefined
 }): Promise<Response> {
   const target = resolveTargetUrl(input.event.url)
+  if (!target) return json({ type: 'data', error: 'invalid_target' }, 400)
   const matches = matchRoutes(input.branches, normalizePath(target.pathname))
   if (!matches || matches.length === 0) {
     return json({ type: 'data', error: 'no_match' }, 404)
@@ -372,6 +387,7 @@ async function handleActionRequest(input: {
   routeId: string | undefined
 }): Promise<Response> {
   const target = resolveTargetUrl(input.event.url)
+  if (!target) return json({ type: 'action', error: 'invalid_target' }, 400)
   const matches = matchRoutes(input.branches, normalizePath(target.pathname))
   if (!matches || matches.length === 0) {
     return json({ type: 'action', error: 'no_match' }, 404)
@@ -397,7 +413,7 @@ async function handleActionRequest(input: {
   const module = await entry.module()
   const action = module.action ?? getMethodHandler(module, input.event.request.method)
   if (!action) {
-    return json({ type: 'action', routeId, data: null }, 200)
+    return json({ type: 'action', routeId, error: 'no_action' }, 404)
   }
 
   const headers = new Headers()
@@ -458,7 +474,11 @@ function isActionRequest(url: URL): boolean {
 
 function getRequestedRouteId(url: URL, prefix: string): string | undefined {
   if (url.pathname.startsWith(prefix)) {
-    return decodeURIComponent(url.pathname.slice(prefix.length))
+    try {
+      return decodeURIComponent(url.pathname.slice(prefix.length))
+    } catch {
+      return url.pathname.slice(prefix.length)
+    }
   }
 
   const key = prefix === DATA_PREFIX ? '__fict_data' : '__fict_action'
@@ -483,16 +503,18 @@ function createRouteBranches(routes: ServerRouteEntry[]): RouteBranch[] {
   return createBranches(definitions.map(route => compileRoute(route)))
 }
 
-function resolveTargetUrl(url: URL): URL {
+function resolveTargetUrl(url: URL): URL | undefined {
   const raw = url.searchParams.get('url')
   if (!raw) {
     return url
   }
 
   try {
-    return new URL(raw, url.origin)
+    const target = new URL(raw, url.origin)
+    if (target.origin !== url.origin || target.username || target.password) return undefined
+    return target
   } catch {
-    return url
+    return undefined
   }
 }
 
@@ -580,7 +602,10 @@ async function resolveLeafRouteMeta(input: {
   return module.route
 }
 
-function applyCacheMeta(headers: Headers, routeMeta: RouteModuleExports['route'] | undefined): void {
+function applyCacheMeta(
+  headers: Headers,
+  routeMeta: RouteModuleExports['route'] | undefined,
+): void {
   const maxAge = routeMeta?.cache?.maxAge
   if (maxAge === undefined || !Number.isFinite(maxAge)) {
     return
