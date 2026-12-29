@@ -130,12 +130,18 @@ async function prerenderStaticPages(
   const renderedPaths: string[] = []
 
   for (const routePath of routePaths) {
-    const request = new Request(`http://fict.static${routePath}`)
+    const request = new Request(`http://fict.static${routePath}`, {
+      headers: { accept: 'text/html' },
+    })
     const response = await handler(request)
-
-    if (!response.ok) continue
     const contentType = response.headers.get('content-type') ?? ''
-    if (!contentType.includes('text/html')) continue
+    if (!response.ok || !contentType.includes('text/html')) {
+      throw new Error(
+        `[adapter-static] Failed to prerender ${routePath} (HTTP ${response.status}, ${
+          contentType || 'no content type'
+        }).`,
+      )
+    }
 
     const html = await response.text()
     const outFile = toStaticHtmlFile(targetDir, routePath)
@@ -156,9 +162,9 @@ async function resolvePrerenderPaths(routes: ServerRouteEntry[]): Promise<string
     }
 
     const mod = await route.module()
-    if (mod.route?.prerender === false) {
-      continue
-    }
+    const apiOnly =
+      !mod.default && (mod.GET || mod.POST || mod.PUT || mod.DELETE || mod.PATCH || mod.action)
+    if (apiOnly || mod.route?.prerender === false) continue
 
     paths.add(normalizeRoutePath(route.path))
   }

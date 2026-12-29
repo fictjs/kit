@@ -45,6 +45,47 @@ describe('static output', () => {
     expect(await fs.readdir(ctx.outDir)).not.toContain('oops.html')
   })
 
+  it('reports the path of a failed render without replacing the deployed site', async () => {
+    const ctx = await fixture()
+    const adapter = adapterStatic()
+    await adapter.adapt(ctx)
+    await fs.writeFile(
+      path.join(ctx.serverDir, 'entry-server.js'),
+      `
+      export const routes = [
+        { id: 'broken', path: '/broken', module: async () => ({ default() {} }) }
+      ]
+      export function render() { throw new Error('render failure') }
+    `,
+    )
+    await expect(adapter.adapt(ctx)).rejects.toThrow('Failed to prerender /broken (HTTP 500')
+    expect(await fs.readFile(path.join(ctx.outDir, 'static/index.html'), 'utf8')).toBe(
+      '<main><!--app-html--></main>',
+    )
+    expect((await fs.readdir(ctx.outDir)).sort()).toEqual(['client', 'server', 'static'])
+  })
+
+  it('skips API endpoints and requests HTML from pages with a GET export', async () => {
+    const ctx = await fixture()
+    await fs.writeFile(
+      path.join(ctx.serverDir, 'entry-server.js'),
+      `
+      const GET = () => Response.json({ privateApi: true })
+      export const routes = [
+        { id: 'api', path: '/api', module: async () => ({ GET }) },
+        { id: 'page', path: '/page', module: async () => ({ GET, default() {} }) }
+      ]
+      export function render() { return 'page content' }
+    `,
+    )
+    await adapterStatic().adapt(ctx)
+    const output = path.join(ctx.outDir, 'static')
+    expect(await fs.readFile(path.join(output, 'page/index.html'), 'utf8')).toBe(
+      '<main>page content</main>',
+    )
+    expect(await fs.readdir(output)).not.toContain('api')
+  })
+
   it('only replaces the last successful output after a complete build', async () => {
     const ctx = await fixture()
     const adapter = adapterStatic()
