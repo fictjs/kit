@@ -183,7 +183,8 @@ async function copyDirectory(from: string, to: string): Promise<void> {
 
   for (const entry of entries) {
     const source = path.join(from, entry.name)
-    const target = path.join(to, entry.name)
+    // Package managers exclude .gitignore from a published archive.
+    const target = path.join(to, entry.name === '_gitignore' ? '.gitignore' : entry.name)
 
     if (entry.isDirectory()) {
       await fs.mkdir(target, { recursive: true })

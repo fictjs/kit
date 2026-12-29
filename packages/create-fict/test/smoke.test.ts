@@ -29,6 +29,8 @@ describe('create-fict', () => {
     }
 
     expect(packageJson.name).toBe('my-app')
+    expect(await fs.readFile(path.join(targetDir, '.gitignore'), 'utf8')).toContain('node_modules')
+    expect(await fs.readdir(targetDir)).not.toContain('_gitignore')
     expect(packageJson.scripts.typecheck).toBe('fict-kit sync && tsc --noEmit')
     for (const dependency of ['@fictjs/router', '@fictjs/runtime', '@fictjs/ssr']) {
       expect(packageJson.dependencies[dependency]).toBe(packageJson.dependencies.fict)
