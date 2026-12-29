@@ -38,8 +38,13 @@ export function generateEntryClientCode(resumability: ResumabilityConfig): strin
   const options = JSON.stringify(resumability, null, 2)
   return `
 import { setupClientRuntime } from '@fictjs/kit/client'
+import routes from 'virtual:fict-kit/routes'
 
-void setupClientRuntime(${options})
+void setupClientRuntime({
+  ...${options},
+  routes,
+  devManifestProxy: import.meta.env.DEV,
+})
 `
 }
 
@@ -51,7 +56,7 @@ export function generateEntryServerCode(options: { hooksModuleId?: string } = {}
   return `
 import { renderToString } from '@fictjs/ssr'
 
-import { createServerRouter } from '@fictjs/kit/router'
+import { createServerRouter, serializeRoutePayload } from '@fictjs/kit/router'
 import routes from 'virtual:fict-kit/routes.server'
 ${hooksCode}
 
@@ -63,11 +68,13 @@ export async function render(input) {
     : input.url.pathname + input.url.search + input.url.hash
 
   const view = await createServerRouter(routes, input.matches, input.routeData, url)
-  return renderToString(view, {
+  const id = input.matches.at(-1).route.key
+  const html = renderToString(view, {
     includeSnapshot: true,
     includeContainer: false,
     containerId: 'app',
   })
+  return html + serializeRoutePayload({ id, data: input.routeData.get(id) })
 }
 `
 }

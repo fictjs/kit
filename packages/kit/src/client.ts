@@ -4,7 +4,10 @@ import {
   type ResumableLoaderOptions,
 } from '@fictjs/runtime/experimental/loader'
 
+import type { FileRouteEntry } from './router'
+
 export interface ClientRuntimeOptions {
+  routes?: FileRouteEntry[]
   document?: Document
   snapshotScriptId?: string
   manifestPath?: string
@@ -15,6 +18,15 @@ export interface ClientRuntimeOptions {
 
 export async function setupClientRuntime(options: ClientRuntimeOptions = {}): Promise<void> {
   if (typeof window === 'undefined') {
+    return
+  }
+
+  const doc = options.document ?? window.document
+  const app = doc.getElementById('app')
+  const snapshot = doc.getElementById(options.snapshotScriptId ?? '__FICT_SNAPSHOT__')
+  if (options.routes && app && !snapshot) {
+    const { mountFileRoutes } = await import('./router')
+    mountFileRoutes(app, options.routes)
     return
   }
 

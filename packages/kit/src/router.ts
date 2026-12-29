@@ -2,14 +2,17 @@ import {
   createRouter,
   createStaticHistory,
   lazy,
+  useRoute,
   useRouteData as useRouterRouteData,
   type Location,
   type RouteComponentProps,
   type RouteDefinition,
   type RouteMatch,
 } from '@fictjs/router'
-import { createContext, useContext, type Component, type FictNode } from '@fictjs/runtime'
+import { createContext, render, useContext, type Component, type FictNode } from '@fictjs/runtime'
 import { jsx } from '@fictjs/runtime/jsx-runtime'
+
+import { readRoutePayload, serializeRoutePayload } from './route-payload'
 
 export interface RouteMeta {
   ssr?: boolean
@@ -62,6 +65,7 @@ export function createFileRoutes(
     return {
       key: route.id,
       path: route.path,
+      loadingElement: jsx('span', { 'aria-busy': true }),
       component: lazy(async () => {
         const mod = await route.module()
         const Component = mod.default ?? MissingRouteComponent
@@ -92,6 +96,10 @@ export function createFileRoutes(
   })
 }
 
+export function mountFileRoutes(container: HTMLElement, routes: FileRouteEntry[]) {
+  return render(() => jsx(FileRoutes, { routes }), container)
+}
+
 export function FileRoutes(props: FileRoutesProps): FictNode {
   const createOptions: CreateFileRoutesOptions = {}
   if (props.initialData !== undefined) createOptions.initialData = props.initialData
@@ -105,6 +113,8 @@ export function FileRoutes(props: FileRoutesProps): FictNode {
 
   return jsx(router.Router, {})
 }
+
+export { serializeRoutePayload }
 
 const ServerRouteData = createContext<{ data: unknown } | undefined>(undefined)
 
@@ -139,7 +149,15 @@ export async function createServerRouter(
 export function useRouteData<T = unknown>(): () => T | undefined {
   const server = useContext(ServerRouteData)
   const current = useRouterRouteData<T>()
-  return server ? () => server.data as T | undefined : current
+  const route = useRoute()
+  if (server) return () => server.data as T | undefined
+
+  // A Preview event may resume the page without replaying its provider.
+  if (!route.match() && typeof document !== 'undefined') {
+    const payload = readRoutePayload(document)
+    if (payload) return () => payload.data as T | undefined
+  }
+  return current
 }
 
 interface FetchRouteDataOptions {

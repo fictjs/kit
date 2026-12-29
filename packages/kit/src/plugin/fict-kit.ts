@@ -147,6 +147,8 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
       const resolvedConfig = await ensureKitConfig(root)
 
       return {
+        // These imports live in virtual entries that Vite's initial scan cannot see.
+        optimizeDeps: { exclude: ['@fictjs/kit/client', '@fictjs/kit/router'] },
         resolve: {
           alias: {
             '~': resolvedConfig.appRoot,

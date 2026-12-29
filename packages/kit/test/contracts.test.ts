@@ -79,6 +79,18 @@ describe('contracts', () => {
       const homeHtml = await home.text()
       expect(homeHtml).toContain('<p>Contract fixture home</p>')
       expect(homeHtml).toContain('id="__FICT_SNAPSHOT__"')
+      expect(homeHtml).toContain('on:click=')
+      const manifest = JSON.parse(
+        await fs.readFile(path.join(buildOutput.clientDir, 'fict.manifest.json'), 'utf8'),
+      ) as Record<string, string>
+      const handler = Object.keys(manifest).find(key => key.startsWith('virtual:fict-handler:'))
+      expect(handler).toBeDefined()
+      expect(homeHtml).toContain(`${manifest[handler!]}#default`)
+      const assets = path.join(buildOutput.clientDir, 'assets')
+      for (const file of await fs.readdir(assets)) {
+        if (!file.endsWith('.js')) continue
+        expect(await fs.readFile(path.join(assets, file), 'utf8')).not.toContain('only-on-the-server')
+      }
       expect(homeHtml).toContain('"pathname":"/"')
 
       const about = await fetch(`${baseUrl}/about`)
@@ -162,11 +174,16 @@ async function writeFixtureRoutes(fixtureRoot: string): Promise<void> {
   await fs.writeFile(
     path.join(fixtureRoot, 'src', 'routes', 'index.tsx'),
     [
+      "import { $state } from 'fict'",
+      "import { basename } from 'node:path'",
+      "export const action = () => basename('only-on-the-server')",
       'export default function HomePage() {',
+      '  let count = $state(0)',
       '  return (',
       "    <main style={{ padding: '2rem' }}>",
       '      <h1>Fict Kit</h1>',
       '      <p>Contract fixture home</p>',
+      '      <button onClick={() => count++}>Count {count}</button>',
       '    </main>',
       '  )',
       '}',
@@ -238,7 +255,7 @@ async function buildFixture(fixtureRoot: string): Promise<{
   const clientDir = path.join(outDir, 'client')
   const serverDir = path.join(outDir, 'server')
 
-  const plugins = fictKit()
+  const plugins = fictKit({ resumable: true })
   const alias = {
     '@fictjs/kit/config': path.join(kitPackageRoot, 'src', 'config.ts'),
     '@fictjs/kit/router': path.join(kitPackageRoot, 'src', 'router.ts'),
