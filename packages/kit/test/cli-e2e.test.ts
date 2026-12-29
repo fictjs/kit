@@ -33,6 +33,19 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('cli e2e', () => {
+  it('passes one or more feature names to the built add command', async () => {
+    const root = await createFixture('cli-add', { eslint: false, vitest: false })
+    await runCliCommand(['add', 'vitest'], root)
+    await runCliCommand(['add', 'tailwind', 'eslint,playwright'], root)
+    const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+    expect(manifest.devDependencies).toMatchObject({
+      vitest: expect.any(String),
+      tailwindcss: expect.any(String),
+      eslint: expect.any(String),
+      '@playwright/test': expect.any(String),
+    })
+  }, 30_000)
+
   it(
     'runs build and preview commands for a scaffolded app',
     async () => {

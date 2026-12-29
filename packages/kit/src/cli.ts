@@ -74,7 +74,7 @@ export function runCli(argv: string[] = process.argv): void {
     })
 
   cli
-    .command('add <features...>', 'Add optional features to an existing app')
+    .command('add <...features>', 'Add optional features to an existing app')
     .option('--config <file>', 'Path to fict.config.ts')
     .option('--cwd <dir>', 'Target app directory')
     .action(async (features: string[], options: AddCliOptions) => {
