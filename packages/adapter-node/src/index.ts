@@ -95,7 +95,8 @@ interface NodeServerSourceOptions {
 }
 
 function createNodeServerSource(options: NodeServerSourceOptions): string {
-  return `import { existsSync, readFileSync, statSync } from 'node:fs'
+  return `import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'node:http'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -103,7 +104,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequestHandler, resolveRequestUrl, toWebRequest, writeWebResponse } from '@fictjs/kit/server'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const clientDir = path.resolve(__dirname, ${JSON.stringify(options.clientDirRelative)})
+const clientDir = realpathSync(path.resolve(__dirname, ${JSON.stringify(options.clientDirRelative)}))
 const templatePath = path.resolve(__dirname, ${JSON.stringify(options.templateRelative)})
 const serverEntryPath = path.resolve(__dirname, ${JSON.stringify(options.serverEntryRelative)})
 
@@ -171,7 +172,13 @@ async function tryServeStatic(req, requestUrl) {
     return null
   }
 
-  const pathname = decodeURIComponent(requestUrl.pathname)
+  let pathname
+  try {
+    pathname = decodeURIComponent(requestUrl.pathname)
+  } catch {
+    return new Response('Bad Request', { status: 400 })
+  }
+  if (pathname.includes('\\0')) return new Response('Bad Request', { status: 400 })
   const base = path.posix.basename(pathname)
   if (!base.includes('.')) {
     return null
@@ -183,21 +190,31 @@ async function tryServeStatic(req, requestUrl) {
     return new Response('Forbidden', { status: 403 })
   }
 
-  if (!existsSync(candidate)) {
-    return null
+  try {
+    const file = await realpath(candidate)
+    const relative = path.relative(clientDir, file)
+    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+      return new Response('Forbidden', { status: 403 })
+    }
+    if (relative.split(path.sep)[0] === '.vite') return new Response(null, { status: 404 })
+    if (relative === 'index.html') {
+      return new Response(null, { status: 308, headers: { location: '/' + requestUrl.search } })
+    }
+
+    const info = await stat(file)
+    if (!info.isFile()) return null
+    const headers = new Headers()
+    headers.set('content-length', String(info.size))
+    headers.set('content-type', getContentType(file))
+    return new Response(method === 'HEAD' ? null : await readFile(file), { headers })
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null
+    throw error
   }
-
-  const file = readFileSync(candidate)
-  const stat = statSync(candidate)
-
-  const headers = new Headers()
-  headers.set('content-length', String(stat.size))
-  headers.set('content-type', getContentType(candidate))
-
-  return new Response(file, { status: 200, headers })
 }
 
 function getContentType(filePath) {
+  if (filePath.endsWith('.html')) return 'text/html; charset=utf-8'
   if (filePath.endsWith('.js')) return 'text/javascript; charset=utf-8'
   if (filePath.endsWith('.css')) return 'text/css; charset=utf-8'
   if (filePath.endsWith('.json')) return 'application/json; charset=utf-8'
