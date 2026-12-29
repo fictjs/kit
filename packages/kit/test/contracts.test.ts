@@ -85,6 +85,8 @@ describe('contracts', () => {
       ) as Record<string, string>
       const handler = Object.keys(manifest).find(key => key.startsWith('virtual:fict-handler:'))
       expect(handler).toBeDefined()
+      expect(homeHtml).toContain('id="__FICT_KIT_MANIFEST__"')
+      expect(homeHtml).toContain(JSON.stringify(manifest))
       expect(homeHtml).toContain(`${manifest[handler!]}#default`)
       const assets = path.join(buildOutput.clientDir, 'assets')
       for (const file of await fs.readdir(assets)) {

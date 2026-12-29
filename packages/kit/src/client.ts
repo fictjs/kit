@@ -30,8 +30,13 @@ export async function setupClientRuntime(options: ClientRuntimeOptions = {}): Pr
     return
   }
 
+  const embedded = doc.getElementById('__FICT_KIT_MANIFEST__')
   if (options.devManifestProxy === true) {
     installDevManifestProxy()
+  } else if (!options.manifestPath && embedded?.textContent) {
+    // Install the loader before the first interaction, even on a slow network.
+    const state = globalThis as Record<string, unknown>
+    state.__FICT_MANIFEST__ = JSON.parse(embedded.textContent)
   } else {
     const loaded = await loadManifest(options.manifestPath ?? '/fict.manifest.json')
     if (!loaded && options.devManifestProxy !== false) {

@@ -156,6 +156,22 @@ export function fictKit(options: FictKitPluginOptions = {}): PluginOption[] {
         },
       }
     },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle }) {
+        if (!bundle) return
+        const asset = bundle['fict.manifest.json']
+        const manifest = asset?.type === 'asset' ? Buffer.from(asset.source).toString('utf8') : '{}'
+        return [
+          {
+            tag: 'script',
+            attrs: { type: 'application/json', id: '__FICT_KIT_MANIFEST__' },
+            children: manifest.replace(/</g, '\\u003c'),
+            injectTo: 'head',
+          },
+        ]
+      },
+    },
     async configResolved(resolvedConfig) {
       root = path.resolve(resolvedConfig.root)
       await ensureKitConfig(root)
