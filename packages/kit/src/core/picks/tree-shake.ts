@@ -118,7 +118,7 @@ export async function transformClientRoute(code: string, filename: string) {
     babelrc: false,
   })
   if (result?.code == null) return
-  return { code: result.code, map: result.map }
+  return { code: result.code, map: result.map ?? null }
 }
 
 // Keep canonical IDs so Fict compiles the result in Vite's client graph.
